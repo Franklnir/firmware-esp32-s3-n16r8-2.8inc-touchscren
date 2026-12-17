@@ -1,4 +1,5 @@
 #include "nova_display_internal.h"
+#include "faces_bridge.h"
 
 #include <cstdio>
 
@@ -77,6 +78,15 @@ void NovaDisplay::BuildCurrentPage() {
             break;
         case PAGE_SYSTEM:
             BuildSystem();
+            break;
+        case PAGE_PAYMENT_NOTIF:
+            BuildPaymentNotif();
+            break;
+        case PAGE_DND:
+            BuildDnd();
+            break;
+        case PAGE_LED:
+            BuildLedControl();
             break;
         case PAGE_CHRONOS:
             BuildChronos();
@@ -233,6 +243,25 @@ void NovaDisplay::UpdateLiveLabels() {
     if (date_label_)
         lv_label_set_text(date_label_, date_text);
 
+    if (official_watchface_host_) {
+        bool ble_ok = false;
+        std::string ble_n, ble_m;
+        if (callbacks_.get_ble_status) {
+            callbacks_.get_ble_status(ble_ok, ble_n, ble_m);
+        }
+        int bat = 100;
+        if (callbacks_.get_battery) {
+            int lvl = 100, mv = 0, raw = 0;
+            bool chg = false;
+            if (callbacks_.get_battery(lvl, chg, mv, raw) && lvl >= 0 && lvl <= 100) {
+                bat = lvl;
+            }
+        }
+        UpdateOfficialWatchface(chronos_face_, official_watchface_host_, info.tm_sec, info.tm_min,
+                                info.tm_hour, use_24hour_, info.tm_hour < 12, info.tm_mday,
+                                info.tm_mon + 1, info.tm_year + 1900, info.tm_wday,
+                                (int)chronos_temp_, 0, bat, ble_ok, 0, 0, 0, 0, 0);
+    }
     if (chronos_hour_lbl_ || chronos_minute_lbl_) {
         int dh = info.tm_hour;
         if (!use_24hour_) {

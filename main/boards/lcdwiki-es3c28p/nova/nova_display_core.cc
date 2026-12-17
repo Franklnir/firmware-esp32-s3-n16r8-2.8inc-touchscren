@@ -1,4 +1,5 @@
 #include "nova_display_internal.h"
+#include "faces_bridge.h"
 
 lv_color_t C_BG = lv_color_hex(0x0B1220);
 lv_color_t C_PANEL = lv_color_hex(0x141F31);
@@ -1697,6 +1698,10 @@ lv_obj_t* NovaDisplay::NewRoot() {
     chronos_day_lbl_ = nullptr;
     chronos_date_lbl_ = nullptr;
     chronos_weather_lbl_ = nullptr;
+    if (official_watchface_host_) {
+        UnmountOfficialWatchface(chronos_face_);
+        official_watchface_host_ = nullptr;
+    }
     analog_hour_line_ = nullptr;
     analog_min_line_ = nullptr;
     analog_sec_line_ = nullptr;

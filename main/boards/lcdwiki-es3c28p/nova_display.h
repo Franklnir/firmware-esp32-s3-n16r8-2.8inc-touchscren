@@ -86,6 +86,8 @@ struct NovaCallbacks {
     std::function<void(int sound_id)> play_sound;
     std::function<float()> get_temperature;
     std::function<void(uint32_t color_hex)> on_header_icon_color_changed;
+    std::function<void()> on_led_config_changed;
+    std::function<void(const std::string& kind, const std::string& amount, bool is_preview)> on_speak_payment;
 };
 
 class NovaDisplay {
@@ -104,6 +106,9 @@ public:
         PAGE_BATTERY,
         PAGE_REGION,
         PAGE_SYSTEM,
+        PAGE_PAYMENT_NOTIF,
+        PAGE_DND,
+        PAGE_LED,
         PAGE_CHRONOS,
         PAGE_PINLAB,
         PAGE_PLAYLIST,
@@ -425,6 +430,7 @@ private:
     lv_obj_t* chronos_date_lbl_ = nullptr;
     lv_obj_t* chronos_ampm_lbl_ = nullptr;
     lv_obj_t* chronos_weather_lbl_ = nullptr;
+    lv_obj_t* official_watchface_host_ = nullptr;
     lv_obj_t* analog_hour_line_ = nullptr;
     lv_obj_t* analog_min_line_ = nullptr;
     lv_obj_t* analog_sec_line_ = nullptr;
@@ -555,6 +561,10 @@ private:
     void BuildBattery();
     void BuildRegion();
     void BuildSystem();
+    void BuildPaymentNotif();
+    void BuildDnd();
+    void BuildLedControl();
+    void DismissPaymentOverlay();
     void BuildChronos();
     void BuildChronosClock();
     void BuildChronosApps();
@@ -629,6 +639,8 @@ private:
 
 
     lv_obj_t* notif_banner_ = nullptr;
+    lv_obj_t* payment_overlay_ = nullptr;
+    lv_timer_t* payment_timer_ = nullptr;
     lv_obj_t* ble_overlay_ = nullptr;
     lv_timer_t* ble_overlay_timer_ = nullptr;
     lv_obj_t* call_alert_modal_ = nullptr;

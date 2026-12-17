@@ -1054,6 +1054,9 @@ if(CONFIG_BOARD_TYPE_ESP32S3_CAM_ST7789 OR CONFIG_BOARD_TYPE_LCDWIKI_ES3C28P)
         "chronchi/assets/chronos_icons.c"
         "chronchi/chronchi_alert.cpp"
     )
+    file(GLOB_RECURSE CHRONCHI_FACE_SOURCES "chronchi/faces/*.c")
+    list(APPEND SOURCES ${CHRONCHI_FACE_SOURCES} "boards/lcdwiki-es3c28p/nova/pay_voice_assets.c")
+    list(APPEND INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/chronchi/faces)
     if(CONFIG_BT_ENABLED)
         list(APPEND SOURCES
             "chronchi/chronchi_ble.cpp"

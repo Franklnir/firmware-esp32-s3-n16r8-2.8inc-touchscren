@@ -150,6 +150,95 @@ static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
     return false;
 }
 
+static bool CheckAndExtractPayment(const std::string& app, const std::string& title,
+                                   const std::string& message, std::string& out_kind,
+                                   std::string& out_amount) {
+    auto to_lower = [](std::string s) {
+        for (char& c : s) c = (char)tolower((unsigned char)c);
+        return s;
+    };
+    std::string combined = title + " " + message;
+    std::string low = to_lower(app + " " + combined);
+
+    bool is_transfer = (low.find("transfer") != std::string::npos);
+    bool is_topup = (low.find("top up") != std::string::npos || low.find("topup") != std::string::npos);
+    bool is_qris = (low.find("qris") != std::string::npos);
+    bool is_pay = (low.find("pembayaran") != std::string::npos ||
+                   low.find("uang masuk") != std::string::npos ||
+                   low.find("dana masuk") != std::string::npos ||
+                   low.find("saldo masuk") != std::string::npos ||
+                   low.find("menerima") != std::string::npos ||
+                   low.find("diterima") != std::string::npos ||
+                   low.find("dibayar") != std::string::npos ||
+                   low.find("masuk sebesar") != std::string::npos ||
+                   is_transfer || is_topup || is_qris);
+    if (!is_pay) return false;
+
+    // Ignore outgoing transfers/payments unless incoming marker is present
+    bool has_incoming = (low.find("masuk") != std::string::npos ||
+                         low.find("menerima") != std::string::npos ||
+                         low.find("diterima") != std::string::npos ||
+                         low.find("qris") != std::string::npos ||
+                         low.find("top up") != std::string::npos ||
+                         low.find("topup") != std::string::npos ||
+                         low.find("pembayaran") != std::string::npos);
+    bool is_outgoing = (low.find("transfer ke ") != std::string::npos ||
+                        low.find("kirim ke ") != std::string::npos ||
+                        low.find("berhasil dikirim") != std::string::npos ||
+                        low.find("keluar") != std::string::npos);
+    if (is_outgoing && !has_incoming) return false;
+
+    // Extract "Rp 50.000" / "Rp50.000,00" / "IDR 100.000"
+    std::string comb_low = to_lower(combined);
+    size_t pos = comb_low.find("rp");
+    size_t prefix_len = 2;
+    if (pos == std::string::npos) {
+        pos = comb_low.find("idr");
+        prefix_len = 3;
+    }
+    if (pos == std::string::npos) return false;
+
+    size_t i = pos + prefix_len;
+    while (i < combined.size() && (combined[i] == ' ' || combined[i] == '.')) i++;
+    std::string digits;
+    while (i < combined.size()) {
+        char ch = combined[i];
+        if (isdigit((unsigned char)ch) || ch == '.' || ch == ',') {
+            digits.push_back(ch);
+            i++;
+        } else {
+            break;
+        }
+    }
+    while (!digits.empty() && (digits.back() == '.' || digits.back() == ',')) {
+        digits.pop_back();
+    }
+    bool has_digit = false;
+    for (char ch : digits) {
+        if (isdigit((unsigned char)ch)) { has_digit = true; break; }
+    }
+    if (!has_digit) return false;
+
+    out_amount = "Rp " + digits;
+    if (is_transfer && low.find("masuk") != std::string::npos) out_kind = "TRANSFER MASUK";
+    else if (is_qris) out_kind = "PEMBAYARAN QRIS";
+    else if (is_topup) out_kind = "TOP UP MASUK";
+    else if (is_transfer) out_kind = "TRANSFER MASUK";
+    else out_kind = "PEMBAYARAN MASUK";
+    return true;
+}
+
+void NovaDisplay::DismissPaymentOverlay() {
+    if (payment_timer_) {
+        lv_timer_del(payment_timer_);
+        payment_timer_ = nullptr;
+    }
+    if (payment_overlay_) {
+        lv_obj_del(payment_overlay_);
+        payment_overlay_ = nullptr;
+    }
+}
+
 void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::string& title, const std::string& message) {
     if (!Settings("chronos", true).GetInt("alert", 1)) return;
     // 1. Check if this is an OTP / SMS Banking token
@@ -158,6 +247,111 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
         ESP_LOGI(TAG, "Smart OTP Notification detected: service='%s', code='%s'",
                  otp_service.c_str(), otp_code.c_str());
         ShowOtpHighlight(otp_service, otp_code, message);
+        return;
+    }
+    // 2. Check if Payment Focus Mode is enabled and notification contains incoming amount
+    std::string pay_kind, pay_amount;
+    if (Settings("nova", false).GetInt("pay_focus", 1) != 0 &&
+        CheckAndExtractPayment(app, title, message, pay_kind, pay_amount)) {
+        lvgl_port_lock(0);
+        lv_display_trigger_activity(nullptr);
+        ApplyBrightness(extreme_power_save_ ? std::min<uint8_t>(brightness_, 35) : brightness_, false);
+        lv_obj_t* top = lv_layer_top();
+        if (top) {
+            DismissPaymentOverlay();
+            payment_overlay_ = lv_obj_create(top);
+            lv_obj_set_pos(payment_overlay_, 0, 0);
+            lv_obj_set_size(payment_overlay_, width_, height_);
+            lv_obj_set_style_bg_color(payment_overlay_, lv_color_hex(0x000000), 0);
+            lv_obj_set_style_bg_opa(payment_overlay_, LV_OPA_80, 0);
+            lv_obj_set_style_border_width(payment_overlay_, 0, 0);
+            lv_obj_set_style_radius(payment_overlay_, 0, 0);
+            lv_obj_set_style_pad_all(payment_overlay_, 0, 0);
+            lv_obj_clear_flag(payment_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(payment_overlay_, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(payment_overlay_, [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->DismissPaymentOverlay();
+            }, LV_EVENT_CLICKED, this);
+
+            int cw = (width_ > 240) ? 260 : 216;
+            int ch = 186;
+            lv_obj_t* card = lv_obj_create(payment_overlay_);
+            lv_obj_set_size(card, cw, ch);
+            lv_obj_center(card);
+            lv_obj_set_style_bg_color(card, C_PANEL, 0);
+            lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_color(card, lv_color_hex(0x10B981), 0);
+            lv_obj_set_style_border_width(card, 2, 0);
+            lv_obj_set_style_radius(card, 16, 0);
+            lv_obj_set_style_pad_all(card, 0, 0);
+            lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+
+            lv_obj_t* badge = lv_label_create(card);
+            lv_label_set_text(badge, pay_kind.c_str());
+            lv_obj_set_pos(badge, 12, 16);
+            lv_obj_set_width(badge, cw - 24);
+            lv_obj_set_style_text_align(badge, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_font(badge, FONT_12, 0);
+            lv_obj_set_style_text_color(badge, lv_color_hex(0x10B981), 0);
+
+            lv_obj_t* sub_txt = lv_label_create(card);
+            lv_label_set_text(sub_txt, "Sebesar");
+            lv_obj_set_pos(sub_txt, 12, 36);
+            lv_obj_set_width(sub_txt, cw - 24);
+            lv_obj_set_style_text_align(sub_txt, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_font(sub_txt, FONT_10, 0);
+            lv_obj_set_style_text_color(sub_txt, C_MUTED, 0);
+
+            lv_obj_t* amt_lbl = lv_label_create(card);
+            lv_label_set_text(amt_lbl, pay_amount.c_str());
+            lv_obj_set_pos(amt_lbl, 10, 56);
+            lv_obj_set_width(amt_lbl, cw - 20);
+            lv_obj_set_style_text_align(amt_lbl, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_font(amt_lbl, &lv_font_montserrat_24, 0);
+            lv_obj_set_style_text_color(amt_lbl, C_TEXT, 0);
+            lv_label_set_long_mode(amt_lbl, LV_LABEL_LONG_DOT);
+
+            std::string src_str = app.empty() ? "Notifikasi" : app;
+            if (!title.empty()) src_str += " • " + title;
+            lv_obj_t* src_lbl = lv_label_create(card);
+            lv_label_set_text(src_lbl, src_str.c_str());
+            lv_obj_set_pos(src_lbl, 12, 96);
+            lv_obj_set_size(src_lbl, cw - 24, 32);
+            lv_obj_set_style_text_align(src_lbl, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_font(src_lbl, FONT_10, 0);
+            lv_obj_set_style_text_color(src_lbl, C_MUTED, 0);
+            lv_label_set_long_mode(src_lbl, LV_LABEL_LONG_WRAP);
+
+            lv_obj_t* close_btn = MakeButton(card, "TUTUP", 24, 138, cw - 48, 34,
+                                             C_MINT, C_MINT, C_BG, FONT_12,
+                                             [](lv_event_t* e) {
+                                                 if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                                                 auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                                                 if (self) self->DismissPaymentOverlay();
+                                             }, this);
+            (void)close_btn;
+
+            if (Settings("nova", false).GetInt("pay_auto_close", 1) != 0) {
+                payment_timer_ = lv_timer_create([](lv_timer_t* t) {
+                    auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+                    if (self) {
+                        self->payment_timer_ = nullptr;
+                        if (self->payment_overlay_) {
+                            lv_obj_del(self->payment_overlay_);
+                            self->payment_overlay_ = nullptr;
+                        }
+                    }
+                    lv_timer_del(t);
+                }, 6000, this);
+                lv_timer_set_repeat_count(payment_timer_, 1);
+            }
+        }
+        lvgl_port_unlock();
+        if (Settings("nova", false).GetInt("pay_voice", 1) != 0 && callbacks_.on_speak_payment) {
+            callbacks_.on_speak_payment(pay_kind, pay_amount, false);
+        }
         return;
     }
     lvgl_port_lock(0);

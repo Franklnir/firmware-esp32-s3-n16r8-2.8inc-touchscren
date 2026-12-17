@@ -91,16 +91,28 @@ void NovaDisplay::BuildSettings() {
             {"Tampilan", "Kecerahan layar", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY},
             {"Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI},
             {"Audio & suara", "Volume, haptik", ICON_AUDIO, C_AMBER, PAGE_AUDIO},
-            {"Penyimpanan", "MicroSD & flash", ICON_FILES, C_VIOLET, PAGE_FILES}};
+            {"Notif Bayar", "Overlay nominal masuk", ICON_CHAT, C_MINT, PAGE_PAYMENT_NOTIF},
+            {"Jangan Ganggu", "Jadwal & bisu malam", ICON_TIMER, C_VIOLET, PAGE_DND}};
 
         static const SettingItem kRightItems[] = {
+            {"LED RGB", "Kecerahan & mode LED", ICON_BRIGHTNESS, C_CYAN, PAGE_LED},
             {"Baterai & daya", "Status ADC TP4054", ICON_BATTERY, C_MINT, PAGE_BATTERY},
+            {"Penyimpanan", "MicroSD & flash", ICON_FILES, C_VIOLET, PAGE_FILES},
             {"Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN, PAGE_REGION},
-            {"Informasi sistem", "Chip ESP32-S3", ICON_CHIP, C_VIOLET, PAGE_SYSTEM},
-            {"Akses Cepat", "Launcher pintasan", ICON_SETTINGS, C_CYAN, PAGE_QUICK}};
+            {"Informasi sistem", "Chip ESP32-S3", ICON_CHIP, C_VIOLET, PAGE_SYSTEM}};
 
-        auto make_col_row = [this, root](int x, int y, int w, int h, const SettingItem& it) {
-            lv_obj_t* row = lv_btn_create(root);
+        lv_obj_t* list = lv_obj_create(root);
+        lv_obj_set_pos(list, 0, 34);
+        lv_obj_set_size(list, width_, height_ - 66);
+        lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_bottom(list, 12, LV_PART_MAIN);
+        lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+        lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+        auto make_col_row = [this, list](int x, int y, int w, int h, const SettingItem& it) {
+            lv_obj_t* row = lv_btn_create(list);
             lv_obj_set_pos(row, x, y);
             lv_obj_set_size(row, w, h);
             StyleButton(row, C_PANEL, C_BORDER, 8);
@@ -115,8 +127,8 @@ void NovaDisplay::BuildSettings() {
             lv_obj_add_event_cb(row, OnNavClicked, LV_EVENT_CLICKED, this);
         };
 
-        for (int i = 0; i < 4; ++i) {
-            int y = 36 + i * 43;
+        for (int i = 0; i < 5; ++i) {
+            int y = 4 + i * 44;
             make_col_row(10, y, 146, 40, kLeftItems[i]);
             make_col_row(164, y, 146, 40, kRightItems[i]);
         }
@@ -139,15 +151,364 @@ void NovaDisplay::BuildSettings() {
         SettingsRow(list, 72, "Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI);
         SettingsRow(list, 120, "Audio & suara", "Volume, mute, haptik", ICON_AUDIO, C_AMBER,
                     PAGE_AUDIO);
-        SettingsRow(list, 168, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET,
+        SettingsRow(list, 168, "Notif Pembayaran", "Overlay fokus nominal", ICON_CHAT, C_MINT,
+                    PAGE_PAYMENT_NOTIF);
+        SettingsRow(list, 216, "Jangan Ganggu", "Jadwal DND & bisu malam", ICON_TIMER, C_VIOLET,
+                    PAGE_DND);
+        SettingsRow(list, 264, "LED RGB", "Kecerahan & mode lampu", ICON_BRIGHTNESS, C_CYAN,
+                    PAGE_LED);
+        SettingsRow(list, 312, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET,
                     PAGE_FILES);
-        SettingsRow(list, 216, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
+        SettingsRow(list, 360, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
                     PAGE_BATTERY);
-        SettingsRow(list, 264, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN,
+        SettingsRow(list, 408, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN,
                     PAGE_REGION);
-        SettingsRow(list, 312, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET,
+        SettingsRow(list, 456, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET,
                     PAGE_SYSTEM);
     }
+
+    MakeBottomNav(root, PAGE_SETTINGS);
+}
+
+void NovaDisplay::BuildPaymentNotif() {
+    lv_obj_t* root = NewRoot();
+    MakeHeader(root, "NOTIF PEMBAYARAN");
+
+    Settings prefs("nova", false);
+    bool pay_focus = prefs.GetInt("pay_focus", 1) != 0;
+    bool auto_close = prefs.GetInt("pay_auto_close", 1) != 0;
+    bool pay_voice = prefs.GetInt("pay_voice", 1) != 0;
+    bool pay_max_vol = prefs.GetInt("pay_max_vol", 1) != 0;
+    int pay_speed = prefs.GetInt("pay_speed", 1);
+
+    lv_obj_t* list = lv_obj_create(root);
+    lv_obj_set_pos(list, (width_ > 240 ? (width_ - 240) / 2 : 0), 36);
+    lv_obj_set_size(list, 240, height_ - 67);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(list, 24, LV_PART_MAIN);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+    lv_obj_t* c1 = MakePanel(list, 12, 6, 216, 68, C_PANEL, C_BORDER, 12);
+    MakeLabel(c1, "Mode Fokus Pembayaran", 12, 8, 146, 18, FONT_12, C_TEXT);
+    lv_obj_t* d1 = MakeLabel(c1, "Overlay gelap + nominal besar", 12, 28, 144, 30, FONT_10, C_MUTED);
+    lv_label_set_long_mode(d1, LV_LABEL_LONG_WRAP);
+    lv_obj_t* sw1 = lv_switch_create(c1);
+    lv_obj_set_size(sw1, 46, 24);
+    lv_obj_set_pos(sw1, 160, 22);
+    if (pay_focus) lv_obj_add_state(sw1, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw1, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("pay_focus", on ? 1 : 0);
+        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* c2 = MakePanel(list, 12, 80, 216, 56, C_PANEL, C_BORDER, 12);
+    MakeLabel(c2, "Tutup Otomatis (6 dtk)", 12, 8, 146, 18, FONT_12, C_TEXT);
+    MakeLabel(c2, "Mati = tutup manual", 12, 28, 144, 18, FONT_10, C_MUTED);
+    lv_obj_t* sw2 = lv_switch_create(c2);
+    lv_obj_set_size(sw2, 46, 24);
+    lv_obj_set_pos(sw2, 160, 16);
+    if (auto_close) lv_obj_add_state(sw2, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw2, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("pay_auto_close", on ? 1 : 0);
+        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* c3 = MakePanel(list, 12, 142, 216, 56, C_PANEL, C_BORDER, 12);
+    MakeLabel(c3, "Suara Sebut Nominal", 12, 8, 146, 18, FONT_12, C_TEXT);
+    MakeLabel(c3, "Sebutkan jumlah uang masuk", 12, 28, 144, 18, FONT_10, C_MUTED);
+    lv_obj_t* sw3 = lv_switch_create(c3);
+    lv_obj_set_size(sw3, 46, 24);
+    lv_obj_set_pos(sw3, 160, 16);
+    if (pay_voice) lv_obj_add_state(sw3, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw3, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("pay_voice", on ? 1 : 0);
+        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* c4 = MakePanel(list, 12, 204, 216, 56, C_PANEL, C_BORDER, 12);
+    MakeLabel(c4, "Volume Suara 100%", 12, 8, 146, 18, FONT_12, C_TEXT);
+    MakeLabel(c4, "Mati = ikut volume sistem", 12, 28, 144, 18, FONT_10, C_MUTED);
+    lv_obj_t* sw4 = lv_switch_create(c4);
+    lv_obj_set_size(sw4, 46, 24);
+    lv_obj_set_pos(sw4, 160, 16);
+    if (pay_max_vol) lv_obj_add_state(sw4, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw4, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("pay_max_vol", on ? 1 : 0);
+        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* scard = MakePanel(list, 12, 266, 216, 66, C_PANEL, C_BORDER, 12);
+    MakeLabel(scard, "Kecepatan Suara", 12, 8, 192, 16, FONT_12, C_CYAN);
+    static const char* kSpeedLabels[] = {"0.85x", "1.0x", "1.25x", "1.5x"};
+    for (int i = 0; i < 4; ++i) {
+        bool sel = (pay_speed == i);
+        lv_obj_t* b = MakeButton(scard, kSpeedLabels[i], 10 + i * 50, 29, 46, 28,
+                                 sel ? C_CYAN : C_PANEL_2, sel ? C_CYAN : C_BORDER,
+                                 sel ? C_BG : C_TEXT, FONT_10,
+                                 [](lv_event_t* e) {
+                                     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                                     auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                                     auto* t = (lv_obj_t*)lv_event_get_target(e);
+                                     int idx = (int)(intptr_t)lv_obj_get_user_data(t);
+                                     Settings("nova", true).SetInt("pay_speed", idx);
+                                     if (self) {
+                                         if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+                                         self->BuildCurrentPage();
+                                     }
+                                 }, this);
+        lv_obj_set_user_data(b, (void*)(intptr_t)i);
+    }
+
+    MakeButton(list, "PREVIU SUARA", 12, 340, 104, 36, C_CYAN, C_CYAN,
+               C_BG, FONT_10,
+               [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                   if (self && self->callbacks_.on_speak_payment) {
+                       self->callbacks_.on_speak_payment("PEMBAYARAN MASUK", "Rp 50.000", true);
+                   }
+               }, this);
+
+    MakeButton(list, "UJI OVERLAY", 124, 340, 104, 36, C_PANEL, C_BORDER,
+               C_TEXT, FONT_10,
+               [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                   if (self) {
+                       self->ShowNotificationBanner("QRIS DANA", "Pembayaran Masuk",
+                                                    "Anda menerima pembayaran sebesar Rp 50.000");
+                   }
+               }, this);
+
+    MakeBottomNav(root, PAGE_SETTINGS);
+}
+
+void NovaDisplay::BuildDnd() {
+    lv_obj_t* root = NewRoot();
+    MakeHeader(root, "JANGAN GANGGU");
+
+    Settings prefs("nova", false);
+    bool dnd_en = prefs.GetInt("dnd_en", 0) != 0;
+    bool dnd_sched = prefs.GetInt("dnd_sched", 0) != 0;
+    int dnd_start = prefs.GetInt("dnd_start", 22);
+    int dnd_end = prefs.GetInt("dnd_end", 6);
+
+    lv_obj_t* list = lv_obj_create(root);
+    lv_obj_set_pos(list, (width_ > 240 ? (width_ - 240) / 2 : 0), 36);
+    lv_obj_set_size(list, 240, height_ - 67);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(list, 24, LV_PART_MAIN);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+    lv_obj_t* c1 = MakePanel(list, 12, 6, 216, 68, C_PANEL, C_BORDER, 12);
+    MakeLabel(c1, "Aktifkan DND Sekarang", 12, 10, 144, 18, FONT_12, C_TEXT);
+    lv_obj_t* d1 = MakeLabel(c1, "Bisukan notif, haptik & matikan LED", 12, 30, 144, 28, FONT_10, C_MUTED);
+    lv_label_set_long_mode(d1, LV_LABEL_LONG_WRAP);
+    lv_obj_t* sw1 = lv_switch_create(c1);
+    lv_obj_set_size(sw1, 46, 24);
+    lv_obj_set_pos(sw1, 160, 22);
+    if (dnd_en) lv_obj_add_state(sw1, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw1, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("dnd_en", on ? 1 : 0);
+        if (self) {
+            if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+            if (!on && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+        }
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* c2 = MakePanel(list, 12, 82, 216, 64, C_PANEL, C_BORDER, 12);
+    MakeLabel(c2, "Jadwal Jam Malam", 12, 10, 144, 18, FONT_12, C_TEXT);
+    MakeLabel(c2, "Aktif otomatis sesuai jam tidur", 12, 30, 144, 20, FONT_10, C_MUTED);
+    lv_obj_t* sw2 = lv_switch_create(c2);
+    lv_obj_set_size(sw2, 46, 24);
+    lv_obj_set_pos(sw2, 160, 20);
+    if (dnd_sched) lv_obj_add_state(sw2, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw2, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* t = (lv_obj_t*)lv_event_get_target(e);
+        bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+        Settings("nova", true).SetInt("dnd_sched", on ? 1 : 0);
+        if (self) {
+            if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+            if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+        }
+    }, LV_EVENT_VALUE_CHANGED, this);
+
+    lv_obj_t* c3 = MakePanel(list, 12, 154, 216, 86, C_PANEL, C_BORDER, 12);
+    MakeLabel(c3, "Rentang Jam Malam", 12, 8, 192, 16, FONT_12, C_CYAN);
+    char s_buf[24], e_buf[24];
+    snprintf(s_buf, sizeof(s_buf), "Mulai: %02d:00", dnd_start % 24);
+    snprintf(e_buf, sizeof(e_buf), "Selesai: %02d:00", dnd_end % 24);
+    MakeButton(c3, s_buf, 12, 32, 92, 38, C_PANEL_2, C_BORDER, C_TEXT, FONT_10,
+               [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                   int h = (Settings("nova", false).GetInt("dnd_start", 22) + 1) % 24;
+                   Settings("nova", true).SetInt("dnd_start", h);
+                   if (self) {
+                       if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                       self->BuildCurrentPage();
+                   }
+               }, this);
+    MakeButton(c3, e_buf, 112, 32, 92, 38, C_PANEL_2, C_BORDER, C_TEXT, FONT_10,
+               [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                   int h = (Settings("nova", false).GetInt("dnd_end", 6) + 1) % 24;
+                   Settings("nova", true).SetInt("dnd_end", h);
+                   if (self) {
+                       if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                       self->BuildCurrentPage();
+                   }
+               }, this);
+
+    MakeBottomNav(root, PAGE_SETTINGS);
+}
+
+void NovaDisplay::BuildLedControl() {
+    lv_obj_t* root = NewRoot();
+    MakeHeader(root, "LED RGB");
+
+    Settings prefs("nova", false);
+    bool led_en = prefs.GetInt("led_en", 1) != 0;
+    int led_bri = prefs.GetInt("led_bri", 75);
+    int led_col = prefs.GetInt("led_color", 0);
+    bool led_chg = prefs.GetInt("led_chg", 1) != 0;
+    bool led_notif = prefs.GetInt("led_notif", 1) != 0;
+    bool led_stdby = prefs.GetInt("led_stdby", 0) != 0;
+
+    lv_obj_t* list = lv_obj_create(root);
+    lv_obj_set_pos(list, (width_ > 240 ? (width_ - 240) / 2 : 0), 36);
+    lv_obj_set_size(list, 240, height_ - 67);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(list, 24, LV_PART_MAIN);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+    auto make_toggle = [&](int y, const char* title, const char* key, bool val) {
+        lv_obj_t* c = MakePanel(list, 12, y, 216, 46, C_PANEL, C_BORDER, 10);
+        MakeLabel(c, title, 12, 13, 142, 18, FONT_12, C_TEXT);
+        lv_obj_t* sw = lv_switch_create(c);
+        lv_obj_set_size(sw, 44, 22);
+        lv_obj_set_pos(sw, 162, 12);
+        if (val) lv_obj_add_state(sw, LV_STATE_CHECKED);
+        lv_obj_set_user_data(sw, (void*)(intptr_t)key);
+        lv_obj_add_event_cb(sw, [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* t = (lv_obj_t*)lv_event_get_target(e);
+            const char* k = (const char*)lv_obj_get_user_data(t);
+            if (!k) return;
+            bool on = lv_obj_has_state(t, LV_STATE_CHECKED);
+            Settings("nova", true).SetInt(k, on ? 1 : 0);
+            if (self) {
+                if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+            }
+        }, LV_EVENT_VALUE_CHANGED, this);
+    };
+
+    make_toggle(6, "Aktifkan LED RGB", "led_en", led_en);
+
+    lv_obj_t* bcard = MakePanel(list, 12, 58, 216, 66, C_PANEL, C_BORDER, 10);
+    MakeLabel(bcard, "Kecerahan LED", 12, 8, 192, 16, FONT_12, C_CYAN);
+    static const int kLevels[] = {25, 50, 75, 100};
+    for (int i = 0; i < 4; ++i) {
+        char lbl[8];
+        snprintf(lbl, sizeof(lbl), "%d%%", kLevels[i]);
+        bool sel = (led_bri == kLevels[i]);
+        lv_obj_t* b = MakeButton(bcard, lbl, 10 + i * 50, 29, 46, 28,
+                                 sel ? C_CYAN : C_PANEL_2, sel ? C_CYAN : C_BORDER,
+                                 sel ? C_BG : C_TEXT, FONT_10,
+                                 [](lv_event_t* e) {
+                                     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                                     auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                                     auto* t = (lv_obj_t*)lv_event_get_target(e);
+                                     int v = (int)(intptr_t)lv_obj_get_user_data(t);
+                                     Settings("nova", true).SetInt("led_bri", v);
+                                     if (self) {
+                                         if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                                         if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+                                         self->BuildCurrentPage();
+                                     }
+                                 }, this);
+        lv_obj_set_user_data(b, (void*)(intptr_t)kLevels[i]);
+    }
+
+    lv_obj_t* col_card = MakePanel(list, 12, 130, 216, 68, C_PANEL, C_BORDER, 10);
+    MakeLabel(col_card, "Warna LED (Standby / Notif)", 12, 8, 192, 16, FONT_12, C_CYAN);
+    static const uint32_t kLedHex[] = {0x00E5FF, 0x0078FF, 0x22C55E, 0xEF4444, 0xA855F7, 0xF59E0B};
+    for (int i = 0; i < 6; ++i) {
+        bool sel = (led_col == i);
+        lv_obj_t* sw = lv_btn_create(col_card);
+        lv_obj_set_pos(sw, 11 + i * 33, 30);
+        lv_obj_set_size(sw, 28, 28);
+        lv_obj_set_style_radius(sw, 14, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(sw, lv_color_hex(kLedHex[i]), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_border_color(sw, sel ? C_TEXT : C_BORDER, LV_PART_MAIN);
+        lv_obj_set_style_border_width(sw, sel ? 3 : 1, LV_PART_MAIN);
+        lv_obj_set_user_data(sw, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(sw, [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* t = (lv_obj_t*)lv_event_get_target(e);
+            int idx = (int)(intptr_t)lv_obj_get_user_data(t);
+            Settings s("nova", true);
+            s.SetInt("led_color", idx);
+            s.SetInt("led_stdby", 1);
+            if (self) {
+                if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+                self->BuildCurrentPage();
+            }
+        }, LV_EVENT_CLICKED, this);
+    }
+
+    make_toggle(204, "LED Saat Charging", "led_chg", led_chg);
+    make_toggle(256, "LED Saat Notifikasi", "led_notif", led_notif);
+    make_toggle(308, "LED Saat Standby", "led_stdby", led_stdby);
+
+    MakeButton(list, "KEMBALIKAN DEFAULT", 12, 362, 216, 36, C_PANEL_2, C_BORDER, C_TEXT,
+               FONT_12,
+               [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                   Settings s("nova", true);
+                   s.SetInt("led_en", 1);
+                   s.SetInt("led_bri", 75);
+                   s.SetInt("led_color", 0);
+                   s.SetInt("led_chg", 1);
+                   s.SetInt("led_notif", 1);
+                   s.SetInt("led_stdby", 0);
+                   if (self) {
+                       if (self->callbacks_.on_led_config_changed) self->callbacks_.on_led_config_changed();
+                       if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+                       self->BuildCurrentPage();
+                   }
+               }, this);
 
     MakeBottomNav(root, PAGE_SETTINGS);
 }

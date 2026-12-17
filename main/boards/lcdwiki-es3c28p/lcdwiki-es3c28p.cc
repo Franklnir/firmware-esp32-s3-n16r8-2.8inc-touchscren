@@ -8,6 +8,7 @@
 #include "display/lcd_display.h"
 #include "led/circular_strip.h"
 #include "mcp_server.h"
+#include "nova/pay_voice_assets.h"
 #include "nova_display.h"
 #include "settings.h"
 #include "system_info.h"
@@ -656,6 +657,31 @@ private:
     std::mutex mutex_;
 };
 
+static bool IsDndActiveNow() {
+    Settings s("nova", false);
+    if (s.GetInt("dnd_en", 0) != 0) {
+        return true;
+    }
+    if (s.GetInt("dnd_sched", 0) != 0) {
+        time_t now = time(nullptr);
+        struct tm info{};
+        localtime_r(&now, &info);
+        if (info.tm_year > (2020 - 1900)) {
+            int start_h = s.GetInt("dnd_start", 22) % 24;
+            int end_h = s.GetInt("dnd_end", 6) % 24;
+            int h = info.tm_hour;
+            if (start_h < end_h) {
+                return (h >= start_h && h < end_h);
+            } else if (start_h > end_h) {
+                return (h >= start_h || h < end_h);
+            } else {
+                return (h == start_h);
+            }
+        }
+    }
+    return false;
+}
+
 class LCDWikiLed : public CircularStrip {
 public:
     LCDWikiLed(gpio_num_t gpio, uint16_t max_leds) : CircularStrip(gpio, max_leds) {
@@ -680,7 +706,7 @@ public:
     void OnStateChanged() override {
         auto& app = Application::GetInstance();
         auto device_state = app.GetDeviceState();
-        if (device_state == kDeviceStateIdle) {
+        if (device_state == kDeviceStateIdle || device_state == kDeviceStateStarting) {
             UpdateChargingLed();
             return;
         }
@@ -694,20 +720,89 @@ public:
     void CheckChargingLedUpdate() {
         auto& app = Application::GetInstance();
         auto device_state = app.GetDeviceState();
-        if (device_state == kDeviceStateIdle) {
+        if (device_state == kDeviceStateIdle || device_state == kDeviceStateStarting) {
             UpdateChargingLed();
         }
     }
 
+    void RefreshLedConfig() {
+        current_visual_ = kVisualNone;
+        Settings s("nova", false);
+        bool en = s.GetInt("led_en", 1) != 0;
+        if (!en || IsDndActiveNow()) {
+            SetAllColor({0, 0, 0});
+            return;
+        }
+        CheckChargingLedUpdate();
+    }
+
+    void FlashNotificationLed() {
+        Settings s("nova", false);
+        if (s.GetInt("led_en", 1) == 0 || s.GetInt("led_notif", 1) == 0 || IsDndActiveNow()) {
+            return;
+        }
+        int bri = s.GetInt("led_bri", 75);
+        int cidx = s.GetInt("led_color", 0);
+        current_visual_ = kVisualNone;
+        Blink(ScaleColor(GetPresetColor(cidx), bri), 250);
+    }
+
 private:
     LCDWikiBatteryMonitor* battery_monitor_ = nullptr;
-    enum ChargingVisualState { kVisualNone, kVisualCharging, kVisualFull };
+    enum ChargingVisualState { kVisualNone, kVisualCharging, kVisualFull, kVisualStandby };
     ChargingVisualState current_visual_ = kVisualNone;
     bool use_blue_for_full_ = false;
 
+    static StripColor GetPresetColor(int idx) {
+        switch (idx) {
+            case 1:
+                return StripColor{0, 120, 255};  // Biru
+            case 2:
+                return StripColor{34, 197, 94};  // Hijau
+            case 3:
+                return StripColor{239, 68, 68};  // Merah
+            case 4:
+                return StripColor{168, 85, 247};  // Ungu
+            case 5:
+                return StripColor{245, 158, 11};  // Kuning
+            case 0:
+            default:
+                return StripColor{0, 229, 255};  // Cyan
+        }
+    }
+
+    static StripColor ScaleColor(StripColor c, int bri_pct) {
+        if (bri_pct < 5)
+            bri_pct = 5;
+        if (bri_pct > 100)
+            bri_pct = 100;
+        return StripColor{(uint8_t)((c.red * bri_pct) / 100), (uint8_t)((c.green * bri_pct) / 100),
+                          (uint8_t)((c.blue * bri_pct) / 100)};
+    }
+
     void UpdateChargingLed() {
-        if (!battery_monitor_) {
+        Settings s("nova", false);
+        bool led_en = s.GetInt("led_en", 1) != 0;
+        int led_bri = s.GetInt("led_bri", 75);
+        int led_col = s.GetInt("led_color", 0);
+        bool led_chg = s.GetInt("led_chg", 1) != 0;
+        bool led_stdby = s.GetInt("led_stdby", 0) != 0;
+
+        if (!led_en || IsDndActiveNow()) {
             if (current_visual_ != kVisualNone) {
+                current_visual_ = kVisualNone;
+                SetAllColor({0, 0, 0});
+            }
+            return;
+        }
+
+        StripColor standby_col = ScaleColor(GetPresetColor(led_col), led_bri);
+
+        if (!battery_monitor_) {
+            if (led_stdby) {
+                current_visual_ = kVisualStandby;
+                SetAllColor(standby_col);
+            } else if (current_visual_ != kVisualNone) {
                 current_visual_ = kVisualNone;
                 SetAllColor({0, 0, 0});
             }
@@ -719,33 +814,27 @@ private:
         int mv = battery_monitor_->GetVoltageMv();
         bool is_full = charging && (level >= 100 || mv >= 4190);
 
-        if (charging) {
+        if (charging && led_chg) {
             if (is_full) {
                 if (current_visual_ != kVisualFull) {
                     current_visual_ = kVisualFull;
                     StripColor full_color =
                         use_blue_for_full_ ? StripColor{0, 120, 255} : StripColor{0, 255, 0};
-                    SetAllColor(full_color);
-                    ESP_LOGI("LCDWikiLed",
-                             "🔋 Baterai Penuh (%d%%, %dmV) -> LED %s Solid (Tidak Kelap-kelip)",
-                             level, mv, use_blue_for_full_ ? "BIRU" : "HIJAU");
+                    SetAllColor(ScaleColor(full_color, led_bri));
                 }
             } else {
                 if (current_visual_ != kVisualCharging) {
                     current_visual_ = kVisualCharging;
-                    // Terang maksimal: merah kelap-kelip (255, 0, 0) interval 500ms
-                    Blink({255, 0, 0}, 500);
-                    ESP_LOGI("LCDWikiLed",
-                             "⚡ Baterai Sedang Diisi (%d%%, %dmV) -> LED MERAH Terang Kelap-kelip",
-                             level, mv);
+                    Blink(ScaleColor({255, 0, 0}, led_bri), 500);
                 }
             }
+        } else if (led_stdby) {
+            current_visual_ = kVisualStandby;
+            SetAllColor(standby_col);
         } else {
-            // Discharging / Tidak sedang diisi daya
             if (current_visual_ != kVisualNone) {
                 current_visual_ = kVisualNone;
                 SetAllColor({0, 0, 0});
-                ESP_LOGI("LCDWikiLed", "🔌 Charger dilepas / Operasi baterai normal -> LED Padam");
             }
         }
     }
@@ -1000,6 +1089,16 @@ private:
     bool nova_mode_ = false;
     int boot_mode_ = 0;
     SdCardManager sd_card_manager_;
+    struct PayVoiceQueueItem {
+        uint64_t amount;
+        bool is_transfer;
+        bool is_preview;
+        int speed_idx;
+        bool force_max_vol;
+    };
+    QueueHandle_t pay_voice_queue_ = nullptr;
+    TaskHandle_t pay_voice_task_handle_ = nullptr;
+    std::atomic<bool> pay_voice_active_{false};
 
 #if CONFIG_BT_ENABLED
     ChronchiBle* chronchi_ble_ = nullptr;
@@ -1657,8 +1756,12 @@ private:
                 xQueueReceive(sound_fx_queue_, &fx_id, portMAX_DELAY) != pdTRUE) {
                 continue;
             }
-            if (fx_id == 0 && (!haptic_enabled_ || extreme_power_save_.load() ||
+            if (fx_id == 0 && (!haptic_enabled_ || extreme_power_save_.load() || IsDndActiveNow() ||
+                               pay_voice_active_.load() ||
                                YouTubeAudioPoller::GetInstance().IsPlaying())) {
+                continue;
+            }
+            if (fx_id > 0 && pay_voice_active_.load()) {
                 continue;
             }
             if (fx_id == -1 && YouTubeAudioPoller::GetInstance().IsPlaying()) {
@@ -1700,6 +1803,192 @@ private:
                 }
             }
         }
+    }
+
+    static const PayVoiceClip* FindPayClip(const char* name) {
+        for (size_t i = 0; i < kPayVoiceClipCount; ++i) {
+            if (strcmp(kPayVoiceClips[i].name, name) == 0) {
+                return &kPayVoiceClips[i];
+            }
+        }
+        return nullptr;
+    }
+
+    static void AppendHundredsId(uint32_t n, std::vector<const char*>& out) {
+        static const char* kDig[] = {"n_0", "n_1", "n_2", "n_3", "n_4",
+                                     "n_5", "n_6", "n_7", "n_8", "n_9"};
+        if (n >= 100) {
+            uint32_t h = n / 100;
+            if (h == 1) {
+                out.push_back("seratus");
+            } else {
+                out.push_back(kDig[h]);
+                out.push_back("ratus");
+            }
+            n %= 100;
+        }
+        if (n == 0)
+            return;
+        if (n < 10) {
+            out.push_back(kDig[n]);
+        } else if (n == 10) {
+            out.push_back("n_10");
+        } else if (n == 11) {
+            out.push_back("n_11");
+        } else if (n < 20) {
+            out.push_back(kDig[n % 10]);
+            out.push_back("belas");
+        } else {
+            out.push_back(kDig[n / 10]);
+            out.push_back("puluh");
+            if (n % 10 > 0) {
+                out.push_back(kDig[n % 10]);
+            }
+        }
+    }
+
+    static void BuildPaymentClips(uint64_t amount, bool is_transfer,
+                                  std::vector<const char*>& out) {
+        out.push_back(is_transfer ? "pay_transfer" : "pay_masuk");
+        if (amount == 0) {
+            out.push_back("n_0");
+            out.push_back("rupiah");
+            return;
+        }
+        if (amount >= 1000000000ULL) {
+            amount %= 1000000000ULL;
+        }
+        uint32_t jutaan = (uint32_t)(amount / 1000000ULL);
+        uint32_t ribuan = (uint32_t)((amount / 1000ULL) % 1000ULL);
+        uint32_t satuan = (uint32_t)(amount % 1000ULL);
+        if (jutaan > 0) {
+            AppendHundredsId(jutaan, out);
+            out.push_back("juta");
+        }
+        if (ribuan > 0) {
+            if (ribuan == 1) {
+                out.push_back("seribu");
+            } else {
+                AppendHundredsId(ribuan, out);
+                out.push_back("ribu");
+            }
+        }
+        if (satuan > 0) {
+            AppendHundredsId(satuan, out);
+        }
+        out.push_back("rupiah");
+    }
+
+    void PayVoiceTask() {
+        constexpr int kSilenceSamples = 1100;
+        std::vector<int16_t> wake_silence(kSilenceSamples, 0);
+        PayVoiceQueueItem item{};
+        while (true) {
+            if (!pay_voice_queue_ ||
+                xQueueReceive(pay_voice_queue_, &item, portMAX_DELAY) != pdTRUE) {
+                continue;
+            }
+            if (YouTubeAudioPoller::GetInstance().IsPlaying()) {
+                if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) pay_voice_active_ = false;
+                continue;
+            }
+            EnsureNovaAudio();
+            auto codec = GetAudioCodec();
+            if (!codec) {
+                if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) pay_voice_active_ = false;
+                continue;
+            }
+            int prev_vol = codec->output_volume();
+            if (!item.force_max_vol && prev_vol <= 0) {
+                if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) pay_voice_active_ = false;
+                continue;
+            }
+            pay_voice_active_ = true;
+            if (item.force_max_vol && prev_vol < 100) {
+                codec->SetOutputVolume(100);
+            }
+            if (!codec->output_enabled()) {
+                codec->EnableOutput(true);
+            }
+            if (gpio_get_level(AUDIO_CODEC_PA_PIN) != 0) {
+                gpio_set_level(AUDIO_CODEC_PA_PIN, 0);
+                codec->OutputRawData(wake_silence);
+            }
+
+            int spd_idx = item.speed_idx;
+            static const float kSpeeds[] = {0.85f, 1.0f, 1.25f, 1.5f};
+            float speed = kSpeeds[(spd_idx >= 0 && spd_idx < 4) ? spd_idx : 1];
+            int out_sr = codec->output_sample_rate() > 0 ? codec->output_sample_rate() : 24000;
+            float step = (12000.0f / (float)out_sr) * speed;
+
+            std::vector<const char*> clips;
+            BuildPaymentClips(item.amount, item.is_transfer, clips);
+            std::vector<int16_t> chunk;
+            chunk.reserve(480);
+
+            for (const char* cname : clips) {
+                const PayVoiceClip* clip = FindPayClip(cname);
+                if (!clip || !clip->pcm || clip->len < 2)
+                    continue;
+                float pos = 0.0f;
+                while (pos + 1.0f < (float)clip->len) {
+                    size_t i0 = (size_t)pos;
+                    float frac = pos - (float)i0;
+                    float s =
+                        (float)clip->pcm[i0] * (1.0f - frac) + (float)clip->pcm[i0 + 1] * frac;
+                    chunk.push_back((int16_t)s);
+                    if (chunk.size() >= 480) {
+                        codec->OutputData(chunk);
+                        chunk.clear();
+                    }
+                    pos += step;
+                }
+            }
+            if (!chunk.empty()) {
+                codec->OutputData(chunk);
+            }
+            if (item.force_max_vol && prev_vol < 100) {
+                codec->SetOutputVolume(prev_vol);
+            }
+            if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) {
+                pay_voice_active_ = false;
+            }
+        }
+    }
+
+    void TriggerSpeakPayment(const std::string& kind, const std::string& amount_str,
+                             bool is_preview) {
+        if (!is_preview && IsDndActiveNow()) {
+            return;
+        }
+        if (!pay_voice_queue_) {
+            pay_voice_queue_ = xQueueCreate(4, sizeof(PayVoiceQueueItem));
+        }
+        if (!pay_voice_task_handle_ && pay_voice_queue_) {
+            xTaskCreate([](void* arg) { static_cast<LCDWikiES3C28P_Board*>(arg)->PayVoiceTask(); },
+                        "pay_voice", 4096, this, 3, &pay_voice_task_handle_);
+        }
+        if (!pay_voice_queue_)
+            return;
+
+        // Parse "Rp 50.000,00" -> 50000
+        uint64_t val = 0;
+        for (char c : amount_str) {
+            if (c == ',')
+                break;
+            if (c >= '0' && c <= '9') {
+                val = val * 10 + (uint64_t)(c - '0');
+            }
+        }
+        Settings prefs("nova", false);
+        PayVoiceQueueItem item{};
+        item.amount = val;
+        item.is_transfer = (kind.find("TRANSFER") != std::string::npos);
+        item.is_preview = is_preview;
+        item.speed_idx = prefs.GetInt("pay_speed", 1);
+        item.force_max_vol = (prefs.GetInt("pay_max_vol", 1) != 0);
+        pay_voice_active_ = true;
+        xQueueSend(pay_voice_queue_, &item, 0);
     }
 
     void InitializeTemperatureSensor() {
@@ -1911,10 +2200,12 @@ private:
 
     void SuspendBleForStreaming() {
 #if CONFIG_BT_ENABLED
-        if (!chronchi_ble_) return;
+        if (!chronchi_ble_)
+            return;
         ble_desired_state_ = 0;
         ble_loop_paused_ = true;
-        if (ble_suspended_for_audio_.exchange(true)) return;
+        if (ble_suspended_for_audio_.exchange(true))
+            return;
         ESP_LOGI(TAG, "Scheduling async BLE suspend for Wi-Fi audio/page...");
         ble_resume_idle_since_ms_ = 0;
         ble_connected_flag_ = false;
@@ -1931,7 +2222,8 @@ private:
             return;
         if (YouTubeAudioPoller::GetInstance().IsPlaying())
             return;
-        if (ble_desired_state_.exchange(1) == 1) return;
+        if (ble_desired_state_.exchange(1) == 1)
+            return;
         ESP_LOGI(TAG, "Scheduling async BLE resume...");
         ble_resume_idle_since_ms_ = 0;
 #endif
@@ -1952,29 +2244,30 @@ private:
                     auto* self = static_cast<LCDWikiES3C28P_Board*>(arg);
                     while (true) {
 #if CONFIG_BT_ENABLED
-                    if (self->chronchi_ble_) {
-                        int desired = self->ble_desired_state_.load();
-                        if (desired == 0 && self->ble_stack_running_.load()) {
-                            self->ble_stack_running_ = false;
-                            self->chronchi_ble_->shutdownStack();
-                            self->ble_connected_flag_ = false;
-                            ESP_LOGI(TAG, "BLE suspended cleanly (free internal RAM: %u bytes)",
-                                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-                        } else if (desired == 1 && !self->ble_stack_running_.load()) {
-                            if (self->chronchi_ble_->begin("Chronchi")) {
-                                self->ble_stack_running_ = true;
-                                self->ble_suspended_for_audio_ = false;
-                                self->ble_loop_paused_ = false;
-                                if (self->nova_display_) {
-                                    self->nova_display_->ShowBleStatusOverlay(false);
+                        if (self->chronchi_ble_) {
+                            int desired = self->ble_desired_state_.load();
+                            if (desired == 0 && self->ble_stack_running_.load()) {
+                                self->ble_stack_running_ = false;
+                                self->chronchi_ble_->shutdownStack();
+                                self->ble_connected_flag_ = false;
+                                ESP_LOGI(TAG, "BLE suspended cleanly (free internal RAM: %u bytes)",
+                                         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+                            } else if (desired == 1 && !self->ble_stack_running_.load()) {
+                                if (self->chronchi_ble_->begin("Chronchi")) {
+                                    self->ble_stack_running_ = true;
+                                    self->ble_suspended_for_audio_ = false;
+                                    self->ble_loop_paused_ = false;
+                                    if (self->nova_display_) {
+                                        self->nova_display_->ShowBleStatusOverlay(false);
+                                    }
+                                } else {
+                                    vTaskDelay(pdMS_TO_TICKS(500));
                                 }
-                            } else {
-                                vTaskDelay(pdMS_TO_TICKS(500));
+                            } else if (self->ble_stack_running_.load() &&
+                                       !self->ble_loop_paused_.load()) {
+                                self->chronchi_ble_->loop();
                             }
-                        } else if (self->ble_stack_running_.load() && !self->ble_loop_paused_.load()) {
-                            self->chronchi_ble_->loop();
                         }
-                    }
 #endif
                         vTaskDelay(pdMS_TO_TICKS(20));
                     }
@@ -2027,12 +2320,18 @@ private:
             if (chronchi_display_) {
                 chronchi_display_->showNotification(notif);
             }
-            ChronchiAlert::GetInstance().VibrateNotification();
-            Settings audio_s("audio", true);
-            bool snd_en = audio_s.GetInt("notif_snd_en", 1) != 0;
-            int snd_idx = audio_s.GetInt("notif_snd_idx", 0);
-            if (snd_en && !YouTubeAudioPoller::GetInstance().IsPlaying()) {
-                TriggerGameSound(201 + (snd_idx % 6));
+            if (!IsDndActiveNow()) {
+                ChronchiAlert::GetInstance().VibrateNotification();
+                if (led_) {
+                    led_->FlashNotificationLed();
+                }
+                Settings audio_s("audio", true);
+                bool snd_en = audio_s.GetInt("notif_snd_en", 1) != 0;
+                int snd_idx = audio_s.GetInt("notif_snd_idx", 0);
+                if (snd_en && !pay_voice_active_.load() &&
+                    !YouTubeAudioPoller::GetInstance().IsPlaying()) {
+                    TriggerGameSound(201 + (snd_idx % 6));
+                }
             }
         });
 
@@ -2533,6 +2832,15 @@ private:
             return false;
         };
         cb.trigger_click = [this]() { TriggerHapticClick(); };
+        cb.on_led_config_changed = [this]() {
+            if (led_) {
+                led_->RefreshLedConfig();
+            }
+        };
+        cb.on_speak_payment = [this](const std::string& kind, const std::string& amount,
+                                     bool is_preview) {
+            TriggerSpeakPayment(kind, amount, is_preview);
+        };
         cb.play_sound = [this](int sound_id) { TriggerGameSound(sound_id); };
         cb.get_temperature = [this]() -> float { return GetChipTemperature(); };
         cb.on_header_icon_color_changed = [this](uint32_t clr) {
