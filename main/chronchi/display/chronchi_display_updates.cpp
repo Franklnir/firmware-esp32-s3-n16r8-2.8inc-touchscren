@@ -21,6 +21,8 @@ void ChronchiDisplay::setScreenState(ScreenState s) {
         case STATUS: showScreen(status_screen_); break;
         case ALERT: showScreen(alert_screen_); break;
         case QR_PAIRING: showScreen(qr_screen_); break;
+        case APP_GRID: showScreen(app_grid_screen_); break;
+        case SETTINGS: showScreen(settings_screen_); break;
     }
 }
 
@@ -264,41 +266,46 @@ void ChronchiDisplay::set24HourFormat(bool is_24h) {
 }
 
 void ChronchiDisplay::updateTime(int hour, int minute, int second) {
+    (void)second;
     lv_lock();
-    char buf[16];
-    if (is_24h_format_) {
-        snprintf(buf, sizeof(buf), "%02d:%02d:%02d", hour, minute, second);
-    } else {
-        int h = hour % 12;
-        if (h == 0) h = 12;
-        snprintf(buf, sizeof(buf), "%02d:%02d:%02d", h, minute, second);
+
+    int display_hour = hour;
+    if (!is_24h_format_) {
+        display_hour = hour % 12;
+        if (display_hour == 0) display_hour = 12;
     }
-    if (home_time_label_ && lv_obj_is_valid(home_time_label_)) lv_label_set_text(home_time_label_, buf);
+
+    if (home_hour_label_ && lv_obj_is_valid(home_hour_label_)) {
+        lv_label_set_text_fmt(home_hour_label_, "%02d", display_hour);
+    }
+    if (home_minute_label_ && lv_obj_is_valid(home_minute_label_)) {
+        lv_label_set_text_fmt(home_minute_label_, "%02d", minute);
+    }
+    if (home_ampm_label_ && lv_obj_is_valid(home_ampm_label_)) {
+        lv_label_set_text(home_ampm_label_, hour >= 12 ? "PM" : "AM");
+        if (is_24h_format_) {
+            lv_obj_add_flag(home_ampm_label_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(home_ampm_label_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 
     if (nav_time_label_ && lv_obj_is_valid(nav_time_label_)) {
-        char nbuf[16];
-        snprintf(nbuf, sizeof(nbuf), "%02d:%02d", hour, minute);
-        lv_label_set_text(nav_time_label_, nbuf);
+        lv_label_set_text_fmt(nav_time_label_, "%02d:%02d", hour, minute);
     }
 
-    // Update date: Hari, Tanggal Bulan Tahun
     time_t now = time(NULL);
     struct tm* tm_info = localtime(&now);
-    char date_buf[64];
-    const char* days[] = {"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"};
-    const char* months[] = {
-        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-    };
-    int year = tm_info->tm_year + 1900;
-    if (is_24h_format_) {
-        snprintf(date_buf, sizeof(date_buf), "%s, %d %s %d",
-                 days[tm_info->tm_wday % 7], tm_info->tm_mday, months[tm_info->tm_mon % 12], year);
-    } else {
-        snprintf(date_buf, sizeof(date_buf), "%s • %s, %d %s %d",
-                 hour >= 12 ? "PM" : "AM", days[tm_info->tm_wday % 7], tm_info->tm_mday, months[tm_info->tm_mon % 12], year);
+    const char* days[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+    if (home_day_label_ && lv_obj_is_valid(home_day_label_)) {
+        lv_label_set_text(home_day_label_, days[tm_info->tm_wday % 7]);
     }
-    if (home_date_label_ && lv_obj_is_valid(home_date_label_)) lv_label_set_text(home_date_label_, date_buf);
+    if (home_date_label_ && lv_obj_is_valid(home_date_label_)) {
+        lv_label_set_text_fmt(home_date_label_, "%02d\n%s", tm_info->tm_mday, months[tm_info->tm_mon % 12]);
+    }
     lv_unlock();
 }
 

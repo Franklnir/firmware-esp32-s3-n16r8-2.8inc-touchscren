@@ -321,200 +321,247 @@ void NovaDisplay::BuildCalculator() {
 // GAME FLAPPY BIRD TOUCH RETRO
 // ============================================================================
 
-struct RadioStation {
-    const char* name;
-    const char* genre;
-    const char* video_id;
-    const char* query;
-    lv_color_t color;
-};
-
-static const RadioStation kRadioStations[] = {
-    {"Prambors Radio", "102.2 FM - Top 40 Hits", "a9uVJphGruM", "Prambors Top 40 Hits Terbaru",
-     lv_color_hex(0xF59E0B)},
-    {"Gen FM Jakarta", "98.7 FM - Suara Musik Indo", "mmkuC9IgfkE", "Gen FM Hits Musik Indonesia",
-     lv_color_hex(0xEC4899)},
-    {"Lofi Chill Beats", "Lo-Fi Work / Study Music", "CLeZyIID9Bo", "Lofi Hip Hop Chill Beats",
-     lv_color_hex(0x10B981)},
-    {"Hard Rock FM", "87.6 FM - Rock & Lifestyle", "O1I8QOWQ2RU", "Hard Rock Hits Terbaik",
-     lv_color_hex(0xEF4444)},
-    {"Akustik Cafe", "Pop Akustik Santai Sore", "qIzOXW9-Zsw", "Akustik Cafe Indonesia Populer",
-     lv_color_hex(0x8B5CF6)},
-    {"Billboard Hot 100", "Top Global Billboard Hits", "AOYJ4Mx1jsQ", "Billboard Hot 100 Pop Hits",
-     lv_color_hex(0x3B82F6)},
-    {"I-Radio Jakarta", "89.6 FM - 100% Musik Indo", "PJ4jj_3S670",
-     "I-Radio Musik Pop Indo Terbaik", lv_color_hex(0x06B6D4)}};
+static bool IsRadioStationId(const std::string& id) {
+    return id.rfind("radio_live_", 0) == 0 || id.rfind("http://", 0) == 0 ||
+           id.rfind("https://", 0) == 0;
+}
 
 static void OnRadioStationClick(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED)
         return;
+    lv_indev_t* indev = lv_indev_active();
+    if (indev && lv_indev_get_scroll_obj(indev) != nullptr)
+        return;
     auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
     if (!self)
         return;
-    lv_obj_t* target = (lv_obj_t*)lv_event_get_target(e);
+    lv_obj_t* target = (lv_obj_t*)lv_event_get_current_target(e);
+    if (target && lv_obj_is_scrolling(target))
+        return;
     int idx = (int)(intptr_t)lv_obj_get_user_data(target);
     self->OnRadioStationSelect(idx);
 }
 
 void NovaDisplay::OnRadioStationSelect(int idx) {
-    if (radio_active_idx_ == idx) {
-        // Stop playing
+    if (idx < 0 || idx >= (int)radio_items_.size())
+        return;
+    const auto& st = radio_items_[idx];
+    bool playing = callbacks_.is_online_playing && callbacks_.is_online_playing();
+    bool connecting = radio_refresh_waiting_ && (lv_tick_get() - radio_last_refresh_ms_) < 5000;
+    bool same_station = (playing || connecting) && radio_active_video_ == st.video_id;
+    if (same_station) {
         if (callbacks_.stop_online)
             callbacks_.stop_online();
+        radio_active_video_.clear();
         radio_active_idx_ = -1;
+        radio_refresh_waiting_ = false;
     } else {
-        // Hentikan stream / lagu sebelumnya dengan bersih
         if (callbacks_.stop_online)
             callbacks_.stop_online();
+        radio_active_video_ = st.video_id;
         radio_active_idx_ = idx;
-        const auto& st = kRadioStations[idx];
-        if (callbacks_.play_online) {
-            std::string vid = (st.video_id != nullptr) ? st.video_id : "";
-            std::string q = (st.query != nullptr) ? st.query : st.name;
-            callbacks_.play_online(vid, q, "LIVE");
-        }
+        radio_last_refresh_ms_ = lv_tick_get();
+        radio_refresh_waiting_ = true;
+        if (callbacks_.play_online)
+            callbacks_.play_online(st.video_id, st.title, "LIVE");
     }
-    if (callbacks_.trigger_click)
-        callbacks_.trigger_click();
     BuildCurrentPage();
 }
 
 void NovaDisplay::BuildRadio() {
+    if (radio_playlist_timer_) {
+        lv_timer_del(radio_playlist_timer_);
+        radio_playlist_timer_ = nullptr;
+    }
+
     lv_obj_t* root = NewRoot();
     MakeHeader(root, "RADIO STREAMING");
 
-    if (callbacks_.is_online_playing && !callbacks_.is_online_playing()) {
+    struct DirectRadioPreset {
+        const char* title;
+        const char* subtitle;
+        const char* url;
+    };
+    static const DirectRadioPreset kDirectRadios[] = {
+        {"Prambors FM", "102.2 FM - Hits Pop", "https://stream.rcs.revma.com/h77wwp48kxcwv"},
+        {"Delta FM", "Hits Santai - AAC Live", "https://stream.rcs.revma.com/k02rmq48kxcwv"},
+        {"I-Radio Jakarta", "89.6 FM - Musik Indo", "http://stream.radiojar.com/4ywdgup3bnzuv"},
+        {"Hard Rock FM", "87.6 FM - Rock & Pop", "https://stream.radiojar.com/7csmg90fuqruv"},
+        {"Ardan FM Bdg", "105.9 FM - Anak Muda", "https://stream.rcs.revma.com/ugpyzu9n5k3vv"},
+        {"Elshinta Jakarta", "90.0 FM - Berita 64k", "https://stream-ssl.arenastreaming.com:8000/jakarta"},
+        {"RRI Pro 1 Jkt", "91.2 FM - MP3 32k", "https://stream-node1.rri.co.id/streaming/25/9025/rrijakartapro1.mp3"},
+        {"RRI Pro 2 Jkt", "105.0 FM - Kreatif", "https://stream-node1.rri.co.id/streaming/25/9025/rrijakartapro2.mp3"},
+        {"RRI Pro 3 Nas", "KBRN - Berita Nasional", "https://stream-node0.rri.co.id/streaming/14/9014/kbrn.mp3"},
+        {"RRI Pro 1 Smg", "Semarang - AAC+ Live", "https://stream-node0.rri.co.id/streaming/16/9016/rrisemarangpro1.mp3"},
+        {"Radio Rodja", "756 AM - Kajian Islami", "https://radioislamindonesia.com/rodja.mp3?_=2"},
+        {"Rama FM Bdg", "104.7 FM - Sunda & Pop", "https://i.klikhost.com/8330/;"},
+        {"Mettaswara Koplo", "Dangdut Koplo - 64k", "https://mettaswara.com:8700/koplo"},
+        {"SomaFM Groove", "Ambient Chill - AAC 32k", "http://ice1.somafm.com/groovesalad-32-aac"},
+        {"SomaFM Secret", "Lounge Jazz - AAC 32k", "http://ice1.somafm.com/secretagent-32-aac"},
+    };
+
+    radio_items_.clear();
+    for (size_t i = 0; i < sizeof(kDirectRadios) / sizeof(kDirectRadios[0]); ++i) {
+        OnlineSongItem item;
+        item.track_number = (int)i + 1;
+        item.video_id = kDirectRadios[i].url;
+        item.title = kDirectRadios[i].title;
+        item.artist = kDirectRadios[i].subtitle;
+        item.duration = "LIVE";
+        radio_items_.push_back(std::move(item));
+    }
+
+    if (callbacks_.get_online_playlist) {
+        auto all = callbacks_.get_online_playlist();
+        for (auto& item : all) {
+            if (IsRadioStationId(item.video_id)) {
+                bool dup = false;
+                for (const auto& existing : radio_items_) {
+                    if (existing.video_id == item.video_id) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) {
+                    if (item.artist.empty()) {
+                        item.artist = "Server Live";
+                    }
+                    radio_items_.push_back(std::move(item));
+                }
+            }
+        }
+    }
+
+    bool playing = callbacks_.is_online_playing && callbacks_.is_online_playing();
+    if (playing) {
+        radio_refresh_waiting_ = false;
+    } else if (radio_refresh_waiting_ && (lv_tick_get() - radio_last_refresh_ms_) > 5000) {
+        radio_refresh_waiting_ = false;
+        radio_active_video_.clear();
+        radio_active_idx_ = -1;
+    } else if (!radio_refresh_waiting_) {
+        radio_active_video_.clear();
         radio_active_idx_ = -1;
     }
 
-    const int count = sizeof(kRadioStations) / sizeof(kRadioStations[0]);
+    bool any_active = !radio_active_video_.empty() && (playing || radio_refresh_waiting_);
+    const bool land = width_ > 240;
+    const int count = (int)radio_items_.size();
 
-    if (width_ > 240) {
-        // === RESPONSIVE LANDSCAPE 2-COLUMN RADIO (100% Fit On 1 Screen - No Scroll) ===
-        auto make_station_card = [this, root](int x, int y, int w, int h, int idx) {
-            const auto& st = kRadioStations[idx];
-            bool is_active = (radio_active_idx_ == idx);
+    lv_obj_t* list = lv_obj_create(root);
+    lv_obj_set_pos(list, 0, 36);
+    lv_obj_set_size(list, width_, height_ - 66);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(list, 60, LV_PART_MAIN);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
-            lv_obj_t* card = lv_btn_create(root);
-            lv_obj_set_pos(card, x, y);
-            lv_obj_set_size(card, w, h);
-            StyleButton(card, is_active ? lv_color_hex(0x0C2B22) : C_PANEL,
-                        is_active ? C_MINT : C_BORDER, 8);
-
-            MakeIcon(card, ICON_RADIO, 4, 7, is_active ? C_MINT : st.color, 22);
-
-            lv_obj_t* name_lbl = MakeLabel(card, st.name, 28, 4, w - 74, 15, FONT_10, C_TEXT);
-            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            lv_obj_t* genre_lbl = MakeLabel(card, st.genre, 28, 19, w - 74, 13, FONT_10,
-                                            is_active ? C_MINT : C_MUTED);
-            lv_label_set_long_mode(genre_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-            lv_obj_t* act_btn = lv_btn_create(card);
-            lv_obj_set_pos(act_btn, w - 46, 6);
-            lv_obj_set_size(act_btn, 42, 24);
-            StyleButton(act_btn, is_active ? lv_color_hex(0xEF4444) : C_CYAN,
-                        is_active ? lv_color_hex(0xEF4444) : C_CYAN, 6);
-            lv_obj_t* act_lbl = lv_label_create(act_btn);
-            lv_label_set_text(act_lbl, is_active ? "STOP" : "PLAY");
-            lv_obj_set_style_text_font(act_lbl, FONT_10, LV_PART_MAIN);
-            lv_obj_set_style_text_color(act_lbl, C_BG, LV_PART_MAIN);
-            lv_obj_center(act_lbl);
-
-            lv_obj_set_user_data(card, (void*)(intptr_t)idx);
-            lv_obj_add_event_cb(card, OnRadioStationClick, LV_EVENT_CLICKED, this);
-            lv_obj_set_user_data(act_btn, (void*)(intptr_t)idx);
-            lv_obj_add_event_cb(act_btn, OnRadioStationClick, LV_EVENT_CLICKED, this);
-        };
-
-        // Left Column (x=8, w=148): stations 0, 1, 2, 3
-        for (int i = 0; i < 4; ++i) {
-            make_station_card(8, 36 + i * 42, 148, 38, i);
-        }
-
-        // Right Column (x=164, w=148): stations 4, 5, 6
-        for (int i = 4; i < count; ++i) {
-            make_station_card(164, 36 + (i - 4) * 42, 148, 38, i);
-        }
-
-        // Slot 8 (x=164, y=162): Quick Stop All button
-        lv_obj_t* stop_btn = lv_btn_create(root);
-        lv_obj_set_pos(stop_btn, 164, 162);
-        lv_obj_set_size(stop_btn, 148, 38);
-        StyleButton(stop_btn, (radio_active_idx_ >= 0) ? lv_color_hex(0x3B1219) : C_PANEL,
-                    (radio_active_idx_ >= 0) ? C_RED : C_BORDER, 8);
-        lv_obj_t* s_lbl = lv_label_create(stop_btn);
-        lv_label_set_text(s_lbl, (radio_active_idx_ >= 0) ? "✕ HENTIKAN RADIO" : "STATUS: STANDBY");
-        lv_obj_set_style_text_font(s_lbl, FONT_10, LV_PART_MAIN);
-        lv_obj_set_style_text_color(s_lbl, (radio_active_idx_ >= 0) ? C_RED : C_MUTED,
-                                    LV_PART_MAIN);
-        lv_obj_center(s_lbl);
-        lv_obj_add_event_cb(
-            stop_btn,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self) {
-                    if (self->callbacks_.stop_online)
-                        self->callbacks_.stop_online();
-                    self->radio_active_idx_ = -1;
-                    self->BuildCurrentPage();
-                }
-            },
-            LV_EVENT_CLICKED, this);
-    } else {
-        // === PORTRAIT LAYOUT (240x320) ===
-        lv_obj_t* list = lv_obj_create(root);
-        lv_obj_set_pos(list, 0, 36);
-        lv_obj_set_size(list, 240, height_ - 67);
-        lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
-        lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_bottom(list, 52, LV_PART_MAIN);
-        lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
-        lv_obj_set_scroll_dir(list, LV_DIR_VER);
-
-        MakeLabel(list, "STASIUN LIVE INTERNET", 14, 4, 212, 16, FONT_12, C_MUTED);
-
-        for (int i = 0; i < count; i++) {
-            const auto& st = kRadioStations[i];
-            bool is_active = (radio_active_idx_ == i);
-
-            lv_obj_t* card = lv_btn_create(list);
-            lv_obj_set_pos(card, 10, 24 + i * 50);
-            lv_obj_set_size(card, 220, 44);
-            StyleButton(card, is_active ? lv_color_hex(0x0C2B22) : C_PANEL,
-                        is_active ? C_MINT : C_BORDER, 10);
-
-            // Station Icon
-            MakeIcon(card, ICON_RADIO, 8, 10, is_active ? C_MINT : st.color, 24);
-
-            // Station Name & Genre
-            lv_obj_t* name_lbl = MakeLabel(card, st.name, 38, 5, 120, 18, FONT_12, C_TEXT);
-            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            lv_obj_t* genre_lbl =
-                MakeLabel(card, st.genre, 38, 22, 120, 15, FONT_10, is_active ? C_MINT : C_MUTED);
-            lv_label_set_long_mode(genre_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-            // Action Button: Play or Stop
-            lv_obj_t* act_btn = lv_btn_create(card);
-            lv_obj_set_pos(act_btn, 160, 8);
-            lv_obj_set_size(act_btn, 52, 28);
-            StyleButton(act_btn, is_active ? lv_color_hex(0xEF4444) : C_CYAN,
-                        is_active ? lv_color_hex(0xEF4444) : C_CYAN, 8);
-            lv_obj_t* act_lbl = lv_label_create(act_btn);
-            lv_label_set_text(act_lbl, is_active ? "STOP" : "PUTAR");
-            lv_obj_set_style_text_font(act_lbl, FONT_10, LV_PART_MAIN);
-            lv_obj_set_style_text_color(act_lbl, C_BG, LV_PART_MAIN);
-            lv_obj_center(act_lbl);
-
-            lv_obj_set_user_data(card, (void*)(intptr_t)i);
-            lv_obj_add_event_cb(card, OnRadioStationClick, LV_EVENT_CLICKED, this);
-            lv_obj_set_user_data(act_btn, (void*)(intptr_t)i);
-            lv_obj_add_event_cb(act_btn, OnRadioStationClick, LV_EVENT_CLICKED, this);
-        }
+    if (!land) {
+        MakeLabel(list, "STASIUN RADIO LANGSUNG (15)", 14, 4, width_ - 28, 16, FONT_12, C_MUTED);
     }
 
+    const int card_w = land ? (width_ - 24) / 2 : width_ - 20;
+    const int card_h = land ? 38 : 44;
+    const int row_h = land ? 42 : 50;
+
+    for (int i = 0; i < count; ++i) {
+        const auto& st = radio_items_[i];
+        bool active = any_active && radio_active_video_ == st.video_id;
+        int x = land ? 8 + (i % 2) * (card_w + 8) : 10;
+        int y = land ? (i / 2) * row_h : 24 + i * row_h;
+
+        lv_obj_t* card = lv_btn_create(list);
+        lv_obj_set_pos(card, x, y);
+        lv_obj_set_size(card, card_w, card_h);
+        StyleButton(card, active ? lv_color_hex(0x0C2B22) : C_PANEL,
+                    active ? C_MINT : C_BORDER, 10);
+        lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLL_CHAIN);
+
+        int icon_x = land ? 4 : 8;
+        int icon_y = land ? 7 : 10;
+        int icon_sz = land ? 22 : 24;
+        MakeIcon(card, ICON_RADIO, icon_x, icon_y, active ? C_MINT : C_CYAN, icon_sz);
+
+        int text_x = land ? 28 : 38;
+        int text_w = land ? card_w - 74 : 120;
+        lv_obj_t* name_lbl = MakeLabel(card, st.title.empty() ? "Radio" : st.title.c_str(),
+                                       text_x, land ? 4 : 5, text_w, land ? 15 : 18,
+                                       land ? FONT_10 : FONT_12, C_TEXT);
+        lv_label_set_long_mode(name_lbl, (active || !any_active) ? LV_LABEL_LONG_SCROLL_CIRCULAR : LV_LABEL_LONG_DOT);
+        const char* sub_txt = st.artist.empty() ? "Radio Live" : st.artist.c_str();
+        lv_obj_t* sub_lbl = MakeLabel(card, sub_txt, text_x, land ? 19 : 22, text_w,
+                                      land ? 13 : 15, FONT_10, active ? C_MINT : C_MUTED);
+        lv_label_set_long_mode(sub_lbl, (active || !any_active) ? LV_LABEL_LONG_SCROLL_CIRCULAR : LV_LABEL_LONG_DOT);
+
+        lv_obj_t* act_btn = lv_btn_create(card);
+        lv_obj_set_pos(act_btn, land ? card_w - 46 : card_w - 60, land ? 6 : 8);
+        lv_obj_set_size(act_btn, land ? 42 : 52, land ? 24 : 28);
+        StyleButton(act_btn, active ? lv_color_hex(0xEF4444) : C_CYAN,
+                    active ? lv_color_hex(0xEF4444) : C_CYAN, 7);
+        lv_obj_add_flag(act_btn, LV_OBJ_FLAG_SCROLL_CHAIN);
+        lv_obj_t* act_lbl = lv_label_create(act_btn);
+        lv_label_set_text(act_lbl, active ? "STOP" : "PUTAR");
+        lv_obj_set_style_text_font(act_lbl, FONT_10, LV_PART_MAIN);
+        lv_obj_set_style_text_color(act_lbl, C_BG, LV_PART_MAIN);
+        lv_obj_center(act_lbl);
+
+        lv_obj_set_user_data(card, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(card, OnRadioStationClick, LV_EVENT_CLICKED, this);
+        lv_obj_set_user_data(act_btn, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(act_btn, OnRadioStationClick, LV_EVENT_CLICKED, this);
+    }
+
+    int stop_y = land ? ((count + 1) / 2) * row_h + 4 : 24 + count * row_h + 4;
+    int stop_x = land ? 8 : 10;
+    int stop_w = width_ - (land ? 16 : 20);
+    lv_obj_t* stop_btn = lv_btn_create(list);
+    lv_obj_set_pos(stop_btn, stop_x, stop_y);
+    lv_obj_set_size(stop_btn, stop_w, 34);
+    StyleButton(stop_btn, any_active ? lv_color_hex(0x3B1219) : C_PANEL,
+                any_active ? C_RED : C_BORDER, 8);
+    lv_obj_t* stop_lbl = lv_label_create(stop_btn);
+    lv_label_set_text(stop_lbl, any_active ? "HENTIKAN RADIO" : "STATUS: STANDBY");
+    lv_obj_set_style_text_font(stop_lbl, FONT_10, LV_PART_MAIN);
+    lv_obj_set_style_text_color(stop_lbl, any_active ? C_RED : C_MUTED, LV_PART_MAIN);
+    lv_obj_center(stop_lbl);
+    lv_obj_add_event_cb(stop_btn, [](lv_event_t* e) {
+        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (!self) return;
+        if (self->callbacks_.stop_online) self->callbacks_.stop_online();
+        self->radio_active_video_.clear();
+        self->radio_active_idx_ = -1;
+        self->radio_refresh_waiting_ = false;
+        self->BuildCurrentPage();
+    }, LV_EVENT_CLICKED, this);
+
+    if (any_active) {
+        radio_playlist_timer_ = lv_timer_create([](lv_timer_t* t) {
+            auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+            if (!self || self->GetCurrentPage() != PAGE_RADIO) {
+                if (self) self->radio_playlist_timer_ = nullptr;
+                lv_timer_del(t);
+                return;
+            }
+            bool now_playing = self->callbacks_.is_online_playing &&
+                               self->callbacks_.is_online_playing();
+            if (now_playing) {
+                self->radio_refresh_waiting_ = false;
+                return;
+            }
+            if (!self->radio_refresh_waiting_ ||
+                (lv_tick_get() - self->radio_last_refresh_ms_) > 5000) {
+                self->radio_refresh_waiting_ = false;
+                self->radio_active_video_.clear();
+                self->radio_active_idx_ = -1;
+                self->radio_playlist_timer_ = nullptr;
+                lv_timer_del(t);
+                self->BuildCurrentPage();
+            }
+        }, 450, this);
+    }
     MakeBottomNav(root, PAGE_APPS);
 }
 

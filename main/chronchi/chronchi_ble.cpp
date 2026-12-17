@@ -163,13 +163,16 @@ bool ChronchiBle::begin(const char* device_name) {
     }
 
     esp_bluedroid_status_t bt_state = esp_bluedroid_get_status();
-    if (bt_state != ESP_BLUEDROID_STATUS_ENABLED) {
+    if (bt_state == ESP_BLUEDROID_STATUS_UNINITIALIZED) {
         esp_err_t err = esp_bluedroid_init();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Bluedroid init failed: %s", esp_err_to_name(err));
             return false;
         }
-        err = esp_bluedroid_enable();
+        bt_state = esp_bluedroid_get_status();
+    }
+    if (bt_state != ESP_BLUEDROID_STATUS_ENABLED) {
+        esp_err_t err = esp_bluedroid_enable();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Bluedroid enable failed: %s", esp_err_to_name(err));
             return false;
@@ -192,8 +195,25 @@ bool ChronchiBle::begin(const char* device_name) {
     // Set local MTU up to 517 to match Chronos
     esp_ble_gatt_set_local_mtu(517);
 
+    // Configure BLE SMP for seamless "Just Works" auto-pairing & bonding with Android/Chronos
+    esp_ble_auth_req_t auth_req = ESP_LE_AUTH_BOND;
+    esp_ble_io_cap_t iocap = ESP_IO_CAP_NONE;
+    uint8_t key_size = 16;
+    uint8_t init_key = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK;
+    uint8_t rsp_key = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK;
+    uint8_t oob_support = ESP_BLE_OOB_DISABLE;
+    esp_ble_gap_set_security_param(ESP_BLE_SM_AUTHEN_REQ_MODE, &auth_req, sizeof(uint8_t));
+    esp_ble_gap_set_security_param(ESP_BLE_SM_IOCAP_MODE, &iocap, sizeof(uint8_t));
+    esp_ble_gap_set_security_param(ESP_BLE_SM_MAX_KEY_SIZE, &key_size, sizeof(uint8_t));
+    esp_ble_gap_set_security_param(ESP_BLE_SM_OOB_SUPPORT, &oob_support, sizeof(uint8_t));
+    esp_ble_gap_set_security_param(ESP_BLE_SM_SET_INIT_KEY, &init_key, sizeof(uint8_t));
+    esp_ble_gap_set_security_param(ESP_BLE_SM_SET_RSP_KEY, &rsp_key, sizeof(uint8_t));
+
     // Set device name before app register
     esp_ble_gap_set_device_name(_device_name.c_str());
+
+    // Ensure local public BLE identity address matches QR pairing address
+    ESP_LOGI(TAG, "Dual BLE initialized (MAC=%s). Awaiting GATTS service creation...", getAddress().c_str());
 
     err = esp_ble_gatts_app_register(0x55);
     if (err != ESP_OK) {
@@ -201,12 +221,14 @@ bool ChronchiBle::begin(const char* device_name) {
         return false;
     }
 
-    ESP_LOGI(TAG, "Dual BLE initialized. Awaiting GATTS service creation...");
     return true;
 }
 
 void ChronchiBle::stop() {
     _connected = false;
+    _advertising = false;
+    _adv_ready = false;
+    _adv_config_done = 0;
     _chronos_subscribed = false;
     _chronchi_subscribed = false;
     _cameraReady = false;
@@ -221,10 +243,38 @@ void ChronchiBle::stop() {
         esp_ble_gatts_app_unregister(_gatts_if);
         _gatts_if = ESP_GATT_IF_NONE;
     }
+    _chronos_svc_handle = 0;
+    _chronos_tx_handle = 0;
+    _chronos_tx_cccd_handle = 0;
+    _chronos_rx_handle = 0;
+    _chronchi_svc_handle = 0;
+    _chronchi_tx_handle = 0;
+    _chronchi_tx_cccd_handle = 0;
+    _chronchi_rx_handle = 0;
     ESP_LOGI(TAG, "Chronchi BLE stopped");
 }
 
+void ChronchiBle::shutdownStack() {
+    stop();
+    vTaskDelay(pdMS_TO_TICKS(60));
+    if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED) {
+        esp_bluedroid_disable();
+    }
+    if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED) {
+        esp_bluedroid_deinit();
+    }
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
+        esp_bt_controller_disable();
+    }
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_INITED) {
+        esp_bt_controller_deinit();
+    }
+    ESP_LOGI(TAG, "BLE stack fully shut down (internal RAM released)");
+}
+
 void ChronchiBle::loop() {
+    std::lock_guard<std::mutex> lock(_loopMutex);
+
     // 1. Process pending RX data from phone
     QueueItem item;
     while (_rx_queue && xQueueReceive(_rx_queue, &item, 0) == pdTRUE) {
@@ -234,7 +284,7 @@ void ChronchiBle::loop() {
     // Auto-advertising watchdog: keep advertising alive whenever disconnected so phone reconnects instantly
     static uint32_t s_last_adv_check = 0;
     uint32_t now_tick = xTaskGetTickCount();
-    if (!_connected && (now_tick - s_last_adv_check >= pdMS_TO_TICKS(1500))) {
+    if (!_connected && _adv_ready && (now_tick - s_last_adv_check >= pdMS_TO_TICKS(1500))) {
         s_last_adv_check = now_tick;
         if (!_advertising && _gatts_if != ESP_GATT_IF_NONE) {
             ESP_LOGI(TAG, "Watchdog: ensuring BLE advertising is active for auto-reconnect...");
@@ -247,8 +297,11 @@ void ChronchiBle::loop() {
         _handshake_tick = 0;
         ESP_LOGI(TAG, "Executing Chronos handshake (info, battery, sync)...");
         _sendInfo();
+        vTaskDelay(pdMS_TO_TICKS(30));
         _sendBattery();
+        vTaskDelay(pdMS_TO_TICKS(30));
         setNotifyBattery(true);
+        vTaskDelay(pdMS_TO_TICKS(30));
         syncRequest();
     }
 
@@ -272,6 +325,20 @@ bool ChronchiBle::isConnected() const {
 
 bool ChronchiBle::isSubscribed() const {
     return _chronos_subscribed || _chronchi_subscribed;
+}
+
+std::string ChronchiBle::getAddress() const {
+    uint8_t mac[6] = {0};
+    const uint8_t* bt_addr = esp_bt_dev_get_address();
+    if (bt_addr != nullptr) {
+        memcpy(mac, bt_addr, 6);
+    } else {
+        esp_read_mac(mac, ESP_MAC_BT);
+    }
+    char mac_str[24];
+    snprintf(mac_str, sizeof(mac_str), "%02X:%02X:%02X:%02X:%02X:%02X",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    return std::string(mac_str);
 }
 
 void ChronchiBle::setBattery(uint8_t level, bool charging) {
@@ -969,7 +1036,14 @@ void ChronchiBle::_processChronosPacket(const uint8_t* data, uint16_t len) {
             case 0x72: { // Notification or Phone Call Alert
                 int icon = data[6];
                 int state = data[7];
-                std::string msg(reinterpret_cast<const char*>(&data[8]), len > 8 ? len - 8 : 0);
+                std::string msg;
+                if (len > 8) {
+                    msg.assign(reinterpret_cast<const char*>(&data[8]), len - 8);
+                    while (!msg.empty() && msg.back() == '\0') msg.pop_back();
+                    for (char& ch : msg) {
+                        if (ch == '\0') ch = ' ';
+                    }
+                }
 
                 ESP_LOGI(TAG, "Chronos 0x72 packet: icon=0x%02X, state=0x%02X, len=%d, msg='%s'",
                          icon, state, len, msg.c_str());
@@ -1322,9 +1396,8 @@ void ChronchiBle::_processChronosPacket(const uint8_t* data, uint16_t len) {
                         _navigation.hasIcon = false;
                         _navigation.title = "Chronos";
                         _navigation.directions = "Navigation inactive";
-                        _navigation.distance.clear();
-                        _navigation.duration.clear();
-                        _navigation.eta.clear();
+                        // Keep the last distance/duration/ETA so the watch UI can
+                        // still show the last route after Maps stops sending.
                         _navigation.speed.clear();
                         ESP_LOGI(TAG, "Navigation stopped");
                     } else if (data[5] == 0x80) {
@@ -1517,30 +1590,71 @@ void ChronchiBle::_onGapEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param
         case ESP_GAP_BLE_ADV_DATA_RAW_SET_COMPLETE_EVT:
             _adv_config_done &= ~(1 << 0);
             if (_adv_config_done == 0) {
+                _adv_ready = true;
                 esp_ble_gap_start_advertising(&_adv_params);
             }
             break;
         case ESP_GAP_BLE_SCAN_RSP_DATA_RAW_SET_COMPLETE_EVT:
             _adv_config_done &= ~(1 << 1);
             if (_adv_config_done == 0) {
+                _adv_ready = true;
                 esp_ble_gap_start_advertising(&_adv_params);
             }
             break;
-        case ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT: {
+        case ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT:
+            _adv_ready = true;
             esp_ble_gap_start_advertising(&_adv_params);
             break;
-        }
         case ESP_GAP_BLE_ADV_START_COMPLETE_EVT:
             if (param->adv_start_cmpl.status != ESP_BT_STATUS_SUCCESS) {
                 _advertising = false;
                 ESP_LOGE(TAG, "Advertising start failed: 0x%X", param->adv_start_cmpl.status);
             } else {
                 _advertising = true;
-                ESP_LOGI(TAG, "Dual Advertising started successfully (ready for auto-reconnect)");
+                ESP_LOGI(TAG, "Dual Advertising started successfully (MAC=%s, ready for auto-pair)",
+                         getAddress().c_str());
             }
             break;
         case ESP_GAP_BLE_ADV_STOP_COMPLETE_EVT:
             _advertising = false;
+            break;
+        case ESP_GAP_BLE_SEC_REQ_EVT:
+            ESP_LOGI(TAG, "SMP Security Request from phone -> auto-accepting (Just Works)");
+            esp_ble_gap_security_rsp(param->ble_security.ble_req.bd_addr, true);
+            break;
+        case ESP_GAP_BLE_NC_REQ_EVT:
+            ESP_LOGI(TAG, "SMP Numeric Comparison -> auto-confirming");
+            esp_ble_confirm_reply(param->ble_security.key_notif.bd_addr, true);
+            break;
+        case ESP_GAP_BLE_PASSKEY_REQ_EVT:
+            ESP_LOGI(TAG, "SMP Passkey Request -> auto-accepting");
+            esp_ble_passkey_reply(param->ble_security.ble_req.bd_addr, true, 0);
+            break;
+        case ESP_GAP_BLE_PASSKEY_NOTIF_EVT:
+            ESP_LOGI(TAG, "SMP Passkey notify: %06lu",
+                     (unsigned long)param->ble_security.key_notif.passkey);
+            break;
+        case ESP_GAP_BLE_KEY_EVT:
+            ESP_LOGD(TAG, "SMP Key event: type=%d", param->ble_security.ble_key.key_type);
+            break;
+        case ESP_GAP_BLE_AUTH_CMPL_EVT:
+            if (param->ble_security.auth_cmpl.success) {
+                ESP_LOGI(TAG, "BLE Auto-Pairing / Bonding succeeded (mode=%d)",
+                         param->ble_security.auth_cmpl.auth_mode);
+                if (_connected && _chronos_subscribed) {
+                    _handshake_tick = xTaskGetTickCount() + pdMS_TO_TICKS(600);
+                }
+            } else {
+                ESP_LOGW(TAG, "BLE Bonding failed (reason=0x%X), clearing stale bond for fresh retry",
+                         param->ble_security.auth_cmpl.fail_reason);
+                esp_ble_remove_bond_device(param->ble_security.auth_cmpl.bd_addr);
+            }
+            break;
+        case ESP_GAP_BLE_UPDATE_CONN_PARAMS_EVT:
+            ESP_LOGD(TAG, "Conn params updated: status=%d min=%d max=%d int=%d lat=%d tout=%d",
+                     param->update_conn_params.status, param->update_conn_params.min_int,
+                     param->update_conn_params.max_int, param->update_conn_params.conn_int,
+                     param->update_conn_params.latency, param->update_conn_params.timeout);
             break;
         default:
             break;

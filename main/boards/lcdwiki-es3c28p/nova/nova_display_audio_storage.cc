@@ -1,5 +1,31 @@
 #include "nova_display_internal.h"
 
+namespace {
+
+constexpr int kEqModeCount = 6;
+constexpr int kEqBandCount = 5;
+constexpr int kHapticStyleCount = 5;
+
+const char* const kEqModeNames[kEqModeCount] = {"Normal", "Bass+", "Vokal", "Pop", "Malam", "Custom"};
+const char* const kEqBandNames[kEqBandCount] = {"160Hz", "420Hz", "1.1k", "3.2k", "7.2k"};
+const char* const kHapticStyleNames[kHapticStyleCount] = {"Soft Pop", "Crisp", "Water", "Mech", "Wood"};
+
+void FormatDbText(char* buf, size_t cap, int val) {
+    if (val > 0) {
+        snprintf(buf, cap, "+%ddB", val);
+    } else {
+        snprintf(buf, cap, "%ddB", val);
+    }
+}
+
+lv_color_t EqDbColor(int val) {
+    if (val > 0) return lv_color_hex(0x06B6D4);
+    if (val < 0) return lv_color_hex(0xF59E0B);
+    return lv_color_hex(0x8E9AAF);
+}
+
+}  // namespace
+
 void NovaDisplay::BuildAudio() {
     lv_obj_t* root = NewRoot();
     MakeHeader(root, "AUDIO & SUARA");
@@ -14,6 +40,275 @@ void NovaDisplay::BuildAudio() {
     int cur_snd_idx = GetNotifSoundIndex();
     static const char* kSoundNames[6] = {"Chime Bell",   "Ding Dong",  "Whistle",
                                          "Crystal Drop", "Bubble Pop", "Radar Pulse"};
+
+    int cur_eq_preset = callbacks_.get_eq_preset ? callbacks_.get_eq_preset() : 0;
+    if (cur_eq_preset < 0 || cur_eq_preset >= kEqModeCount) cur_eq_preset = 0;
+    int8_t eq_bands[kEqBandCount] = {0, 0, 0, 0, 0};
+    if (callbacks_.get_eq_active_bands) {
+        callbacks_.get_eq_active_bands(eq_bands);
+    }
+
+    auto build_eq_section = [&](lv_obj_t* eq_parent, int sx, int sy, int sw) {
+        MakeLabel(eq_parent, "EQUALIZER SPEAKER", sx + 2, sy, 126, 16, FONT_10, C_MUTED);
+        char badge_buf[32];
+        snprintf(badge_buf, sizeof(badge_buf), "Mode: %s", kEqModeNames[cur_eq_preset]);
+        lv_color_t badge_clr =
+            (cur_eq_preset == 5) ? C_MINT : ((cur_eq_preset == 0) ? C_MUTED : C_CYAN);
+        audio_eq_badge_lbl_ = MakeLabel(eq_parent, badge_buf, sx + sw - 122, sy, 120, 16, FONT_10,
+                                        badge_clr, LV_TEXT_ALIGN_RIGHT);
+
+        const int gap = 6;
+        const int bw = (sw - gap * 2) / 3;
+        for (int i = 0; i < kEqModeCount; ++i) {
+            int col = i % 3;
+            int row = i / 3;
+            int bx = sx + col * (bw + gap);
+            int by = sy + 20 + row * 32;
+            bool active = (cur_eq_preset == i);
+            lv_color_t ac_clr = (i == 5) ? C_MINT : C_CYAN;
+            lv_obj_t* mbtn = lv_btn_create(eq_parent);
+            lv_obj_set_pos(mbtn, bx, by);
+            lv_obj_set_size(mbtn, bw, 26);
+            StyleButton(mbtn, active ? C_PANEL_2 : C_PANEL, active ? ac_clr : C_BORDER, 6);
+            if (active) lv_obj_set_style_border_width(mbtn, 2, 0);
+            lv_obj_t* mlbl = lv_label_create(mbtn);
+            lv_label_set_text(mlbl, kEqModeNames[i]);
+            lv_obj_set_style_text_font(mlbl, FONT_10, 0);
+            lv_obj_set_style_text_color(mlbl, active ? ac_clr : C_TEXT, 0);
+            lv_obj_center(mlbl);
+            audio_eq_mode_btns_[i] = mbtn;
+            lv_obj_set_user_data(mbtn, (void*)(intptr_t)i);
+            lv_obj_add_event_cb(
+                mbtn,
+                [](lv_event_t* e) {
+                    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                    auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                    if (!self) return;
+                    lv_obj_t* b = (lv_obj_t*)lv_event_get_current_target(e);
+                    int preset = (int)(intptr_t)lv_obj_get_user_data(b);
+                    if (self->callbacks_.set_eq_preset) {
+                        self->callbacks_.set_eq_preset(preset);
+                    }
+                    self->BuildCurrentPage();
+                },
+                LV_EVENT_CLICKED, this);
+        }
+
+        lv_obj_t* eq_card = MakePanel(eq_parent, sx, sy + 84, sw, 160, C_PANEL, C_BORDER, 10);
+        MakeLabel(eq_card, "EQ 5-BAND (-10..+10dB)", 8, 6, sw - 82, 16, FONT_10, C_MUTED);
+
+        lv_obj_t* rst_btn = lv_btn_create(eq_card);
+        lv_obj_set_pos(rst_btn, sw - 70, 4);
+        lv_obj_set_size(rst_btn, 62, 18);
+        StyleButton(rst_btn, C_PANEL_2, C_BORDER, 5);
+        lv_obj_t* rst_lbl = lv_label_create(rst_btn);
+        lv_label_set_text(rst_lbl, "Reset 0dB");
+        lv_obj_set_style_text_font(rst_lbl, FONT_10, 0);
+        lv_obj_set_style_text_color(rst_lbl, C_TEXT, 0);
+        lv_obj_center(rst_lbl);
+        lv_obj_add_event_cb(
+            rst_btn,
+            [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (!self) return;
+                int8_t zeros[5] = {0, 0, 0, 0, 0};
+                if (self->callbacks_.set_eq_custom_bands) {
+                    self->callbacks_.set_eq_custom_bands(zeros, true);
+                }
+                self->BuildCurrentPage();
+            },
+            LV_EVENT_CLICKED, this);
+
+        const int freq_w = (sw > 240) ? 42 : 38;
+        const int val_w = 36;
+        const int sl_x = (sw > 240) ? 54 : 48;
+        const int sl_w = sw - sl_x - val_w - 10;
+        for (int i = 0; i < kEqBandCount; ++i) {
+            int cy = 28 + i * 25;
+            MakeLabel(eq_card, kEqBandNames[i], 8, cy + 3, freq_w, 16, FONT_10, C_MUTED);
+
+            lv_obj_t* sl = lv_slider_create(eq_card);
+            lv_obj_set_pos(sl, sl_x, cy + 4);
+            lv_obj_set_size(sl, sl_w, 12);
+            lv_slider_set_range(sl, -10, 10);
+            lv_slider_set_mode(sl, LV_SLIDER_MODE_SYMMETRICAL);
+            lv_slider_set_value(sl, eq_bands[i], LV_ANIM_OFF);
+            lv_obj_set_ext_click_area(sl, 8);
+            lv_obj_clear_flag(sl, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
+            lv_obj_set_style_bg_color(sl, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_radius(sl, 6, LV_PART_MAIN);
+            lv_obj_set_style_border_width(sl, 0, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(sl, C_CYAN, LV_PART_INDICATOR);
+            lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_INDICATOR);
+            lv_obj_set_style_radius(sl, 6, LV_PART_INDICATOR);
+            lv_obj_set_style_bg_color(sl, C_TEXT, LV_PART_KNOB);
+            lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_KNOB);
+            lv_obj_set_style_pad_all(sl, 4, LV_PART_KNOB);
+            audio_eq_sliders_[i] = sl;
+
+            char db_txt[12];
+            FormatDbText(db_txt, sizeof(db_txt), eq_bands[i]);
+            audio_eq_val_lbls_[i] = MakeLabel(eq_card, db_txt, sw - val_w - 6, cy + 3, val_w, 16,
+                                              FONT_10, EqDbColor(eq_bands[i]), LV_TEXT_ALIGN_RIGHT);
+
+            lv_obj_set_user_data(sl, (void*)(intptr_t)i);
+            auto eq_slider_cb = [](lv_event_t* e) {
+                lv_event_code_t code = lv_event_get_code(e);
+                if (code != LV_EVENT_VALUE_CHANGED && code != LV_EVENT_RELEASED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (!self) return;
+                lv_obj_t* target = (lv_obj_t*)lv_event_get_current_target(e);
+                int b_idx = (int)(intptr_t)lv_obj_get_user_data(target);
+                int8_t vals[5] = {0, 0, 0, 0, 0};
+                for (int k = 0; k < 5; ++k) {
+                    if (self->audio_eq_sliders_[k]) {
+                        vals[k] = (int8_t)lv_slider_get_value(self->audio_eq_sliders_[k]);
+                    }
+                }
+                if (b_idx >= 0 && b_idx < 5 && self->audio_eq_val_lbls_[b_idx]) {
+                    char txt[12];
+                    FormatDbText(txt, sizeof(txt), vals[b_idx]);
+                    lv_label_set_text(self->audio_eq_val_lbls_[b_idx], txt);
+                    lv_obj_set_style_text_color(self->audio_eq_val_lbls_[b_idx],
+                                                EqDbColor(vals[b_idx]), LV_PART_MAIN);
+                }
+                if (self->audio_eq_badge_lbl_) {
+                    lv_label_set_text(self->audio_eq_badge_lbl_, "Mode: Custom");
+                    lv_obj_set_style_text_color(self->audio_eq_badge_lbl_, C_MINT, LV_PART_MAIN);
+                }
+                for (int m = 0; m < kEqModeCount; ++m) {
+                    lv_obj_t* mb = self->audio_eq_mode_btns_[m];
+                    if (!mb) continue;
+                    bool is_c = (m == 5);
+                    self->StyleButton(mb, is_c ? C_PANEL_2 : C_PANEL,
+                                      is_c ? C_MINT : C_BORDER, 6);
+                    lv_obj_set_style_border_width(mb, is_c ? 2 : 1, 0);
+                    lv_obj_t* ml = lv_obj_get_child(mb, 0);
+                    if (ml) {
+                        lv_obj_set_style_text_color(ml, is_c ? C_MINT : C_TEXT, LV_PART_MAIN);
+                    }
+                }
+                if (self->callbacks_.set_eq_custom_bands) {
+                    self->callbacks_.set_eq_custom_bands(vals, code == LV_EVENT_RELEASED);
+                }
+            };
+            lv_obj_add_event_cb(sl, eq_slider_cb, LV_EVENT_VALUE_CHANGED, this);
+            lv_obj_add_event_cb(sl, eq_slider_cb, LV_EVENT_RELEASED, this);
+        }
+    };
+
+    int cur_haptic_vol = callbacks_.get_haptic_level ? callbacks_.get_haptic_level() : 40;
+    if (cur_haptic_vol < 10) cur_haptic_vol = 10;
+    if (cur_haptic_vol > 100) cur_haptic_vol = 100;
+    int cur_haptic_style = callbacks_.get_haptic_style ? callbacks_.get_haptic_style() : 0;
+    if (cur_haptic_style < 0 || cur_haptic_style >= kHapticStyleCount) cur_haptic_style = 0;
+
+    auto build_haptic_section = [&](lv_obj_t* hp_parent, int sx, int sy, int sw) {
+        MakeLabel(hp_parent, "SUARA HAPTIK SENTUH", sx + 2, sy, 130, 16, FONT_10, C_MUTED);
+        char h_badge[32];
+        snprintf(h_badge, sizeof(h_badge), "%s · %d%%", kHapticStyleNames[cur_haptic_style], cur_haptic_vol);
+        audio_haptic_badge_lbl_ =
+            MakeLabel(hp_parent, h_badge, sx + sw - 122, sy, 120, 16, FONT_10, C_MINT, LV_TEXT_ALIGN_RIGHT);
+
+        lv_obj_t* hcard = MakePanel(hp_parent, sx, sy + 18, sw, 98, C_PANEL, C_BORDER, 10);
+        MakeLabel(hcard, "Level", 8, 9, 40, 16, FONT_10, C_MUTED);
+
+        lv_obj_t* hsl = lv_slider_create(hcard);
+        int hsl_x = (sw > 240) ? 52 : 48;
+        int hsl_w = sw - hsl_x - 44;
+        lv_obj_set_pos(hsl, hsl_x, 10);
+        lv_obj_set_size(hsl, hsl_w, 12);
+        lv_slider_set_range(hsl, 10, 100);
+        lv_slider_set_value(hsl, cur_haptic_vol, LV_ANIM_OFF);
+        lv_obj_set_ext_click_area(hsl, 8);
+        lv_obj_clear_flag(hsl, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
+        lv_obj_set_style_bg_color(hsl, C_PANEL_2, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(hsl, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_radius(hsl, 6, LV_PART_MAIN);
+        lv_obj_set_style_border_width(hsl, 0, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(hsl, C_MINT, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_opa(hsl, LV_OPA_COVER, LV_PART_INDICATOR);
+        lv_obj_set_style_radius(hsl, 6, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(hsl, C_TEXT, LV_PART_KNOB);
+        lv_obj_set_style_bg_opa(hsl, LV_OPA_COVER, LV_PART_KNOB);
+        lv_obj_set_style_pad_all(hsl, 4, LV_PART_KNOB);
+        audio_haptic_slider_ = hsl;
+
+        char hv_txt[12];
+        snprintf(hv_txt, sizeof(hv_txt), "%d%%", cur_haptic_vol);
+        audio_haptic_val_lbl_ =
+            MakeLabel(hcard, hv_txt, sw - 42, 9, 36, 16, FONT_10, C_MINT, LV_TEXT_ALIGN_RIGHT);
+
+        auto h_slider_cb = [](lv_event_t* e) {
+            lv_event_code_t code = lv_event_get_code(e);
+            if (code != LV_EVENT_VALUE_CHANGED && code != LV_EVENT_RELEASED) return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (!self || !self->audio_haptic_slider_) return;
+            int val = lv_slider_get_value(self->audio_haptic_slider_);
+            if (self->audio_haptic_val_lbl_) {
+                char txt[12];
+                snprintf(txt, sizeof(txt), "%d%%", val);
+                lv_label_set_text(self->audio_haptic_val_lbl_, txt);
+            }
+            if (self->audio_haptic_badge_lbl_) {
+                int st = self->callbacks_.get_haptic_style ? self->callbacks_.get_haptic_style() : 0;
+                if (st < 0 || st >= kHapticStyleCount) st = 0;
+                char hb[32];
+                snprintf(hb, sizeof(hb), "%s · %d%%", kHapticStyleNames[st], val);
+                lv_label_set_text(self->audio_haptic_badge_lbl_, hb);
+            }
+            if (self->callbacks_.set_haptic_level) {
+                self->callbacks_.set_haptic_level(val, code == LV_EVENT_RELEASED);
+            }
+            if (code == LV_EVENT_RELEASED && self->callbacks_.preview_haptic) {
+                self->callbacks_.preview_haptic();
+            }
+        };
+        lv_obj_add_event_cb(hsl, h_slider_cb, LV_EVENT_VALUE_CHANGED, this);
+        lv_obj_add_event_cb(hsl, h_slider_cb, LV_EVENT_RELEASED, this);
+
+        const int hgap = 6;
+        const int hcols = 3;
+        const int hbw = (sw - 16 - hgap * (hcols - 1)) / hcols;
+        for (int i = 0; i < kHapticStyleCount; ++i) {
+            int col = i % hcols;
+            int row = i / hcols;
+            int bx = 8 + col * (hbw + hgap);
+            int by = 36 + row * 28;
+            bool act = (cur_haptic_style == i);
+            lv_obj_t* hb = lv_btn_create(hcard);
+            lv_obj_set_pos(hb, bx, by);
+            lv_obj_set_size(hb, hbw, 24);
+            StyleButton(hb, act ? C_PANEL_2 : C_PANEL, act ? C_MINT : C_BORDER, 6);
+            if (act) lv_obj_set_style_border_width(hb, 2, 0);
+            lv_obj_t* hl = lv_label_create(hb);
+            lv_label_set_text(hl, kHapticStyleNames[i]);
+            lv_obj_set_style_text_font(hl, FONT_10, 0);
+            lv_obj_set_style_text_color(hl, act ? C_MINT : C_TEXT, 0);
+            lv_obj_center(hl);
+            audio_haptic_style_btns_[i] = hb;
+            lv_obj_set_user_data(hb, (void*)(intptr_t)i);
+            lv_obj_add_event_cb(
+                hb,
+                [](lv_event_t* e) {
+                    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                    auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                    if (!self) return;
+                    lv_obj_t* target = (lv_obj_t*)lv_event_get_current_target(e);
+                    int st = (int)(intptr_t)lv_obj_get_user_data(target);
+                    if (self->callbacks_.set_haptic_style) {
+                        self->callbacks_.set_haptic_style(st);
+                    }
+                    if (self->callbacks_.preview_haptic) {
+                        self->callbacks_.preview_haptic();
+                    }
+                    self->BuildCurrentPage();
+                },
+                LV_EVENT_CLICKED, this);
+        }
+    };
 
     if (width_ > 240) {
         // === RESPONSIVE LANDSCAPE LAYOUT (320x240) ===
@@ -204,14 +499,20 @@ void NovaDisplay::BuildAudio() {
             },
             LV_EVENT_CLICKED, this);
 
+        // Section: Equalizer Speaker (y=172..416)
+        build_eq_section(list, 8, 172, 304);
+
+        // Section: Suara Haptik Sentuh (y=424..540)
+        build_haptic_section(list, 8, 424, 304);
+
         // Section: Pilihan Suara Notifikasi
-        MakeLabel(list, "PILIHAN NADA SUARA NOTIFIKASI", 10, 172, 300, 16, FONT_10, C_MUTED);
+        MakeLabel(list, "PILIHAN NADA SUARA NOTIFIKASI", 10, 548, 300, 16, FONT_10, C_MUTED);
 
         for (int i = 0; i < 6; ++i) {
             int col = i % 3;
             int row = i / 3;
             int bx = 8 + col * 102;
-            int by = 192 + row * 34;
+            int by = 568 + row * 34;
             bool is_cur = (cur_snd_idx == i);
             lv_obj_t* s_btn = lv_btn_create(list);
             lv_obj_set_pos(s_btn, bx, by);
@@ -248,7 +549,7 @@ void NovaDisplay::BuildAudio() {
 
         // Preview Button
         lv_obj_t* prev_btn = lv_btn_create(list);
-        lv_obj_set_pos(prev_btn, 8, 268);
+        lv_obj_set_pos(prev_btn, 8, 644);
         lv_obj_set_size(prev_btn, 304, 30);
         StyleButton(prev_btn, C_PANEL_2, C_CYAN, 8);
         lv_obj_t* p_lbl = lv_label_create(prev_btn);
@@ -269,7 +570,7 @@ void NovaDisplay::BuildAudio() {
             },
             LV_EVENT_CLICKED, this);
 
-        MakeLabel(list, "Amplifier SC8002B onboard berdaya 1W.", 10, 306, 300, 16, FONT_10,
+        MakeLabel(list, "Amplifier SC8002B onboard berdaya 1W.", 10, 682, 300, 16, FONT_10,
                   C_MUTED);
 
         if (audio_scroll_y_ > 0)
@@ -440,12 +741,18 @@ void NovaDisplay::BuildAudio() {
             },
             LV_EVENT_CLICKED, this);
 
+        // Section: Equalizer Speaker (y=222..466)
+        build_eq_section(list, 12, 222, 216);
+
+        // Section: Suara Haptik Sentuh (y=476..592)
+        build_haptic_section(list, 12, 476, 216);
+
         // Section: Suara Notifikasi HP
-        MakeLabel(list, "SUARA NOTIFIKASI HP", 14, 222, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(list, "SUARA NOTIFIKASI HP", 14, 602, 212, 14, FONT_10, C_MUTED);
 
         // Notification Sound ON/OFF Toggle
         lv_obj_t* notif_tgl = lv_btn_create(list);
-        lv_obj_set_pos(notif_tgl, 12, 238);
+        lv_obj_set_pos(notif_tgl, 12, 618);
         lv_obj_set_size(notif_tgl, 216, 40);
         StyleButton(notif_tgl, C_PANEL, snd_enabled ? C_CYAN : C_BORDER, 10);
         MakeIcon(notif_tgl, ICON_CHAT, 12, 8, snd_enabled ? C_CYAN : C_MUTED, 22);
@@ -475,7 +782,7 @@ void NovaDisplay::BuildAudio() {
             int col = i % 2;
             int row = i / 2;
             int bx = 12 + col * 110;
-            int by = 286 + row * 34;
+            int by = 666 + row * 34;
             bool is_cur = (cur_snd_idx == i);
 
             lv_obj_t* s_btn = lv_btn_create(list);
@@ -513,7 +820,7 @@ void NovaDisplay::BuildAudio() {
 
         // Preview Button
         lv_obj_t* prev_btn = lv_btn_create(list);
-        lv_obj_set_pos(prev_btn, 12, 394);
+        lv_obj_set_pos(prev_btn, 12, 774);
         lv_obj_set_size(prev_btn, 216, 32);
         StyleButton(prev_btn, C_PANEL_2, C_CYAN, 8);
         lv_obj_t* p_lbl = lv_label_create(prev_btn);
@@ -536,7 +843,7 @@ void NovaDisplay::BuildAudio() {
             },
             LV_EVENT_CLICKED, this);
 
-        MakeLabel(list, "Amplifier SC8002B onboard berdaya 1W.", 14, 434, 212, 16, FONT_10,
+        MakeLabel(list, "Amplifier SC8002B onboard berdaya 1W.", 14, 814, 212, 16, FONT_10,
                   C_MUTED);
 
         if (audio_scroll_y_ > 0)

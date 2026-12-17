@@ -11,7 +11,9 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <condition_variable>
 #include <cstring>
+#include <cstdlib>
 
 #include "application.h"
 #include "board.h"
@@ -22,6 +24,9 @@
 #include "assets/lang_config.h"
 #include "esp_audio_dec.h"
 #include "esp_opus_dec.h"
+#include "esp_mp3_dec.h"
+#include "esp_aac_dec.h"
+#include <cctype>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <esp_memory_utils.h>
@@ -160,11 +165,19 @@ void YouTubeAudioPoller::Start() {
     }
 
     if (task_stack_ != nullptr && task_buffer_ != nullptr) {
+#if CONFIG_IDF_TARGET_ESP32S3
+        task_handle_ = xTaskCreateStaticPinnedToCore([](void* arg) {
+            static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();
+            vTaskDelete(NULL);
+        }, "yt_poller", stack_size / sizeof(StackType_t), this, 2, task_stack_, task_buffer_, 1);
+        ESP_LOGI(TAG, "YouTubeAudioPoller started on Core 1 (PSRAM stack: 32KB)");
+#else
         task_handle_ = xTaskCreateStatic([](void* arg) {
             static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();
             vTaskDelete(NULL);
         }, "yt_poller", stack_size / sizeof(StackType_t), this, 2, task_stack_, task_buffer_);
         ESP_LOGI(TAG, "YouTubeAudioPoller started (PSRAM stack: 32KB)");
+#endif
     } else {
         xTaskCreate([](void* arg) {
             static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();
@@ -595,6 +608,11 @@ static int GetOpusPacketDurationMs(const uint8_t* data, size_t size) {
 }
 
 void YouTubeAudioPoller::StreamAudio(const std::string& video_id, const std::string& title, const std::string& duration) {
+    if (video_id.rfind("http://", 0) == 0 || video_id.rfind("https://", 0) == 0) {
+        StreamDirectRadio(video_id, title);
+        return;
+    }
+
     auto& app = Application::GetInstance();
     auto display = Board::GetInstance().GetDisplay();
 
@@ -670,10 +688,16 @@ void YouTubeAudioPoller::StreamAudio(const std::string& video_id, const std::str
     } else {
         current_bitrate = "6k";
     }
-    static const size_t kOggBufCap = 4096;
+static const size_t kOggBufCap = 4096;
 #endif
-    ESP_LOGI(TAG, "Adaptive Profile Selected: RSSI=%d dBm, FreeSRAM=%u B -> Bitrate=%s",
-             rssi, (unsigned int)free_sram, current_bitrate.c_str());
+{
+    int cap_kbps = max_bitrate_kbps_.load();
+    if (cap_kbps > 0 && std::atoi(current_bitrate.c_str()) > cap_kbps) {
+        current_bitrate = std::to_string(cap_kbps) + "k";
+    }
+}
+ESP_LOGI(TAG, "Adaptive Profile Selected: RSSI=%d dBm, FreeSRAM=%u B -> Bitrate=%s",
+         rssi, (unsigned int)free_sram, current_bitrate.c_str());
 
     {
         std::lock_guard<std::mutex> lock(bitrate_mutex_);
@@ -940,8 +964,14 @@ void YouTubeAudioPoller::StreamAudio(const std::string& video_id, const std::str
                         next_tier = "32k";
                         rssi_qualified = true;
                     } else if (current_bitrate == "32k" && live_rssi >= -68) {
-                        next_tier = "40k";
-                        rssi_qualified = true;
+                    next_tier = "40k";
+                    rssi_qualified = true;
+                    }
+                    {
+                        int cap_kbps = max_bitrate_kbps_.load();
+                        if (cap_kbps > 0 && !next_tier.empty() && std::atoi(next_tier.c_str()) > cap_kbps) {
+                            rssi_qualified = false;
+                        }
                     }
 
                     if (queue_healthy && rssi_qualified) {
@@ -1360,6 +1390,885 @@ void YouTubeAudioPoller::StreamAudio(const std::string& video_id, const std::str
             display->SetStatus(Lang::Strings::STANDBY);
             display->SetEmotion("neutral");
         }
+    }
+}
+
+namespace {
+std::string ToLowerAscii(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+std::string ResolveRedirectUrl(const std::string& base_url, const std::string& location) {
+    if (location.rfind("http://", 0) == 0 || location.rfind("https://", 0) == 0) {
+        return location;
+    }
+    size_t scheme_pos = base_url.find("://");
+    if (scheme_pos == std::string::npos) {
+        return location;
+    }
+    std::string scheme = base_url.substr(0, scheme_pos);
+    if (location.rfind("//", 0) == 0) {
+        return scheme + ":" + location;
+    }
+    size_t path_pos = base_url.find('/', scheme_pos + 3);
+    std::string origin = (path_pos == std::string::npos) ? base_url : base_url.substr(0, path_pos);
+    if (!location.empty() && location.front() == '/') {
+        return origin + location;
+    }
+    return origin + "/" + location;
+}
+
+enum class RadioCodecType {
+    kUnknown = 0,
+    kMp3,
+    kAac,
+};
+
+RadioCodecType DetectRadioCodecFromContentType(const std::string& ctype) {
+    std::string low = ToLowerAscii(ctype);
+    if (low.find("aac") != std::string::npos || low.find("adts") != std::string::npos) {
+        return RadioCodecType::kAac;
+    }
+    if (low.find("mpeg") != std::string::npos || low.find("mp3") != std::string::npos) {
+        return RadioCodecType::kMp3;
+    }
+    return RadioCodecType::kUnknown;
+}
+
+RadioCodecType DetectRadioCodecFromBytes(const uint8_t* data, size_t len, size_t* skip_bytes) {
+    *skip_bytes = 0;
+    if (len >= 10 && memcmp(data, "ID3", 3) == 0) {
+        uint32_t tag_size = ((uint32_t)(data[6] & 0x7F) << 21) |
+                            ((uint32_t)(data[7] & 0x7F) << 14) |
+                            ((uint32_t)(data[8] & 0x7F) << 7) |
+                            (uint32_t)(data[9] & 0x7F);
+        if (10 + tag_size < len) {
+            *skip_bytes = 10 + tag_size;
+            return RadioCodecType::kMp3;
+        }
+        return RadioCodecType::kMp3;
+    }
+    for (size_t i = 0; i + 2 <= len; ++i) {
+        if (data[i] == 0xFF) {
+            if ((data[i + 1] & 0xF6) == 0xF0) {
+                *skip_bytes = i;
+                return RadioCodecType::kAac;
+            }
+            if ((data[i + 1] & 0xE0) == 0xE0 && (data[i + 1] & 0x06) != 0x00) {
+                *skip_bytes = i;
+                return RadioCodecType::kMp3;
+            }
+        }
+    }
+    return RadioCodecType::kUnknown;
+}
+
+bool FindNextAdtsFrame(const uint8_t* buf, size_t start, size_t len, size_t* frame_off, size_t* frame_len) {
+    size_t i = start;
+    while (i + 7 <= len) {
+        if (buf[i] == 0xFF && (buf[i + 1] & 0xF6) == 0xF0) {
+            uint8_t sr_idx = (buf[i + 2] >> 2) & 0x0F;
+            uint16_t flen = static_cast<uint16_t>(((buf[i + 3] & 0x03) << 11) |
+                                                  (buf[i + 4] << 3) |
+                                                  ((buf[i + 5] & 0xE0) >> 5));
+            if (sr_idx < 12 && flen >= 7 && flen <= 4096) {
+                if (i + flen > len) {
+                    *frame_off = i;
+                    *frame_len = 0;
+                    return false;
+                }
+                // Confirm consecutive ADTS sync when resyncing from an arbitrary offset
+                if (i > start && i + flen + 2 <= len) {
+                    if (buf[i + flen] != 0xFF || (buf[i + flen + 1] & 0xF6) != 0xF0) {
+                        i++;
+                        continue;
+                    }
+                }
+                *frame_off = i;
+                *frame_len = flen;
+                return true;
+            }
+        }
+        i++;
+    }
+    *frame_off = i;
+    *frame_len = 0;
+    return false;
+}
+
+bool FindNextMp3Frame(const uint8_t* buf, size_t start, size_t len, size_t* frame_off, size_t* frame_len) {
+    static const int kBitratesV1L3[16] = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
+    static const int kBitratesV2L3[16] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
+    static const int kSampleRates[4] = {44100, 48000, 32000, 0};
+
+    size_t i = start;
+    while (i + 4 <= len) {
+        if (buf[i] == 0xFF && (buf[i + 1] & 0xE0) == 0xE0) {
+            uint8_t ver = (buf[i + 1] >> 3) & 0x03;
+            uint8_t layer = (buf[i + 1] >> 1) & 0x03;
+            uint8_t br_idx = (buf[i + 2] >> 4) & 0x0F;
+            uint8_t sr_idx = (buf[i + 2] >> 2) & 0x03;
+            uint8_t pad = (buf[i + 2] >> 1) & 0x01;
+            if (ver != 1 && layer == 1 && br_idx > 0 && br_idx < 15 && sr_idx < 3) {
+                int sr = kSampleRates[sr_idx];
+                if (ver == 2) sr /= 2;
+                else if (ver == 0) sr /= 4;
+                int br = (ver == 3) ? kBitratesV1L3[br_idx] : kBitratesV2L3[br_idx];
+                int mult = (ver == 3) ? 144000 : 72000;
+                size_t flen = static_cast<size_t>((mult * br) / sr + pad);
+                if (flen >= 24 && flen <= 2048) {
+                    if (i + flen > len) {
+                        *frame_off = i;
+                        *frame_len = 0;
+                        return false;
+                    }
+                    if (i > start && i + flen + 2 <= len) {
+                        if (buf[i + flen] != 0xFF || (buf[i + flen + 1] & 0xE0) != 0xE0) {
+                            i++;
+                            continue;
+                        }
+                    }
+                    *frame_off = i;
+                    *frame_len = flen;
+                    return true;
+                }
+            }
+        }
+        i++;
+    }
+    *frame_off = i;
+    *frame_len = 0;
+    return false;
+}
+
+struct RadioRxContext {
+    static constexpr size_t kRingCap = 98304;  // 96 KB PSRAM jitter buffer (~3-10s audio)
+    std::string url;
+    NetworkInterface* network = nullptr;
+    uint8_t* ring = nullptr;
+    size_t head = 0;
+    size_t tail = 0;
+    size_t used = 0;
+    std::mutex mtx;
+    std::condition_variable cv_data;
+    std::condition_variable cv_space;
+    bool open_done = false;
+    bool open_ok = false;
+    bool eof = false;
+    bool stop = false;
+    bool rx_finished = false;
+    RadioCodecType header_codec = RadioCodecType::kUnknown;
+    std::string content_type;
+
+    ~RadioRxContext() {
+        if (ring != nullptr) {
+            free(ring);
+            ring = nullptr;
+        }
+    }
+
+    bool Init() {
+        ring = static_cast<uint8_t*>(heap_caps_malloc(kRingCap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!ring) {
+            ring = static_cast<uint8_t*>(malloc(kRingCap));
+        }
+        return ring != nullptr;
+    }
+
+    void RequestStop() {
+        std::lock_guard<std::mutex> lock(mtx);
+        stop = true;
+        cv_data.notify_all();
+        cv_space.notify_all();
+    }
+
+    bool Push(const uint8_t* data, size_t len) {
+        size_t written = 0;
+        while (written < len) {
+            std::unique_lock<std::mutex> lock(mtx);
+            cv_space.wait(lock, [this]() { return stop || used < kRingCap; });
+            if (stop) {
+                return false;
+            }
+            size_t avail = kRingCap - used;
+            size_t chunk = std::min(len - written, avail);
+            size_t first = std::min(chunk, kRingCap - head);
+            memcpy(ring + head, data + written, first);
+            if (chunk > first) {
+                memcpy(ring, data + written + first, chunk - first);
+            }
+            head = (head + chunk) % kRingCap;
+            used += chunk;
+            written += chunk;
+            cv_data.notify_all();
+        }
+        return true;
+    }
+
+    size_t PopAvailable(uint8_t* dst, size_t max_len) {
+        std::lock_guard<std::mutex> lock(mtx);
+        size_t chunk = std::min(max_len, used);
+        if (chunk == 0) {
+            return 0;
+        }
+        size_t first = std::min(chunk, kRingCap - tail);
+        memcpy(dst, ring + tail, first);
+        if (chunk > first) {
+            memcpy(dst + first, ring, chunk - first);
+        }
+        tail = (tail + chunk) % kRingCap;
+        used -= chunk;
+        cv_space.notify_all();
+        return chunk;
+    }
+};
+
+void RadioRxTask(void* arg) {
+    auto* holder = static_cast<std::shared_ptr<RadioRxContext>*>(arg);
+    std::shared_ptr<RadioRxContext> ctx = *holder;
+    delete holder;
+
+    auto finish_ctx = [&ctx]() {
+        std::lock_guard<std::mutex> lock(ctx->mtx);
+        ctx->open_done = true;
+        ctx->eof = true;
+        ctx->rx_finished = true;
+        ctx->cv_data.notify_all();
+    };
+
+    auto http = (ctx->network != nullptr) ? ctx->network->CreateHttp(0) : nullptr;
+    if (http == nullptr) {
+        finish_ctx();
+        vTaskDelete(nullptr);
+        return;
+    }
+
+    std::string active_url = ctx->url;
+    bool opened = false;
+    int status = 0;
+    for (int hop = 0; hop < 5; ++hop) {
+        {
+            std::lock_guard<std::mutex> lock(ctx->mtx);
+            if (ctx->stop) break;
+        }
+        http->SetTimeout(10000);
+        http->SetHeader("User-Agent", "ESP32-XiaoZhi");
+        http->SetHeader("Icy-MetaData", "0");
+        ESP_LOGI(TAG, "Direct radio connecting (%d): %s", hop, active_url.c_str());
+        opened = http->Open("GET", active_url).has_value();
+        status = opened ? http->GetStatusCode().value_or(0) : 0;
+        if (opened && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)) {
+            std::string loc = http->GetResponseHeader("Location");
+            http->Close();
+            if (loc.empty()) {
+                opened = false;
+                break;
+            }
+            active_url = ResolveRedirectUrl(active_url, loc);
+            opened = false;
+            continue;
+        }
+        break;
+    }
+
+    if (!opened || status != 200) {
+        ESP_LOGW(TAG, "Direct radio HTTP failed: opened=%d status=%d", (int)opened, status);
+        http->Close();
+        finish_ctx();
+        vTaskDelete(nullptr);
+        return;
+    }
+
+    std::string ctype = http->GetResponseHeader("Content-Type");
+    RadioCodecType hcodec = DetectRadioCodecFromContentType(ctype);
+    {
+        std::lock_guard<std::mutex> lock(ctx->mtx);
+        ctx->content_type = ctype;
+        ctx->header_codec = hcodec;
+        ctx->open_ok = true;
+        ctx->open_done = true;
+        ctx->cv_data.notify_all();
+    }
+
+    std::vector<uint8_t> net_buf(4096);
+    while (true) {
+        {
+            std::lock_guard<std::mutex> lock(ctx->mtx);
+            if (ctx->stop) break;
+        }
+        int n = http->Read(reinterpret_cast<char*>(net_buf.data()), (int)net_buf.size()).value_or(-1);
+        if (n <= 0) {
+            ESP_LOGI(TAG, "Direct radio stream closed (n=%d)", n);
+            break;
+        }
+        if (!ctx->Push(net_buf.data(), (size_t)n)) {
+            break;
+        }
+    }
+
+    http->Close();
+    finish_ctx();
+    vTaskDelete(nullptr);
+}
+}  // namespace
+
+void YouTubeAudioPoller::StreamDirectRadio(const std::string& url, const std::string& title) {
+    auto& app = Application::GetInstance();
+    auto display = Board::GetInstance().GetDisplay();
+
+    is_playing_ = true;
+    abort_requested_ = false;
+    app.ResetAborted();
+
+    ESP_LOGI(TAG, "Starting direct radio stream: %s (%s)", title.c_str(), url.c_str());
+    app.GetAudioService().EnableWakeWordDetection(false);
+
+    {
+        int wait_ms = 0;
+        while (!app.GetAudioService().IsPlaybackIdle() && wait_ms < 3000 && !abort_requested_.load()) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            wait_ms += 100;
+        }
+    }
+
+    if (abort_requested_.load()) {
+        is_playing_ = false;
+        app.SetDeviceState(kDeviceStateIdle);
+        return;
+    }
+
+    app.CloseAudioChannel();
+    app.SetDeviceState(kDeviceStateSpeaking);
+    play_requested_ = false;
+    query_requested_ = false;
+
+    auto codec = Board::GetInstance().GetAudioCodec();
+    if (codec != nullptr) {
+        if (!codec->output_enabled()) {
+            codec->EnableOutput(true);
+        }
+        if (codec->output_volume() <= 0) {
+            codec->SetOutputVolume(70);
+        }
+    }
+
+    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+    esp_wifi_set_ps(WIFI_PS_NONE);
+    app.GetAudioService().ResetDecoder();
+    vTaskDelay(pdMS_TO_TICKS(50));
+
+    UBaseType_t orig_prio = uxTaskPriorityGet(nullptr);
+    if (orig_prio < 4) {
+        vTaskPrioritySet(nullptr, 4);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(bitrate_mutex_);
+        current_bitrate_ = "BUFFER";
+    }
+    const bool ui_overlay = !Board::GetInstance().IsChronchiMode();
+    if (display != nullptr && ui_overlay) {
+        display->SetMusicBitrate("BUFFER");
+        display->StartMusicVisualizer(title.c_str());
+        display->UpdateMusicProgress(0, 0);
+        display->ShowNotification(("[RADIO] " + title).c_str(), 4000);
+    }
+
+    auto network = Board::GetInstance().GetNetwork();
+    if (network == nullptr) {
+        if (orig_prio < 4) vTaskPrioritySet(nullptr, orig_prio);
+        is_playing_ = false;
+        if (display != nullptr && ui_overlay) {
+            display->StopMusicVisualizer();
+            display->ShowNotification("Jaringan belum siap", 2500);
+        }
+        Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+        app.Schedule([&app]() { app.SetDeviceState(kDeviceStateIdle); });
+        return;
+    }
+
+    static constexpr size_t kWorkBufCap = 16384;
+    uint8_t* raw_in = static_cast<uint8_t*>(heap_caps_malloc(kWorkBufCap, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (!raw_in) {
+        raw_in = static_cast<uint8_t*>(heap_caps_malloc(kWorkBufCap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    }
+    uint8_t* raw_pcm = static_cast<uint8_t*>(heap_caps_malloc(16384, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (!raw_pcm) {
+        raw_pcm = static_cast<uint8_t*>(heap_caps_malloc(16384, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    }
+    if (!raw_in || !raw_pcm) {
+        ESP_LOGE(TAG, "Failed to allocate radio buffers");
+        if (raw_in) free(raw_in);
+        if (raw_pcm) free(raw_pcm);
+        if (orig_prio < 4) vTaskPrioritySet(nullptr, orig_prio);
+        is_playing_ = false;
+        if (display != nullptr && ui_overlay) {
+            display->StopMusicVisualizer();
+        }
+        Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+        app.Schedule([&app]() { app.SetDeviceState(kDeviceStateIdle); });
+        return;
+    }
+
+    std::unique_ptr<uint8_t[], void (*)(void*)> in_guard(raw_in, [](void* p) { free(p); });
+    std::unique_ptr<uint8_t[], void (*)(void*)> pcm_guard(raw_pcm, [](void* p) { free(p); });
+    size_t pcm_cap = 16384;
+
+    bool any_audio_decoded = false;
+    int reconnects = 0;
+    static constexpr int kMaxReconnects = 3;
+    const int target_sample_rate = (codec != nullptr) ? codec->output_sample_rate() : 24000;
+    const int target_channels = (codec != nullptr) ? codec->output_channels() : 1;
+
+    while (running_.load() && !abort_requested_.load() && reconnects <= kMaxReconnects) {
+        auto ctx = std::make_shared<RadioRxContext>();
+        ctx->url = url;
+        ctx->network = network;
+        if (!ctx->Init()) {
+            ESP_LOGE(TAG, "Failed to allocate 96KB radio ring buffer");
+            break;
+        }
+
+        auto* holder = new std::shared_ptr<RadioRxContext>(ctx);
+        TaskHandle_t rx_task = nullptr;
+        BaseType_t rc_task = pdFAIL;
+#if CONFIG_IDF_TARGET_ESP32S3
+        rc_task = xTaskCreatePinnedToCore(RadioRxTask, "radio_rx", 12288, holder, 4, &rx_task, 0);
+#endif
+        if (rc_task != pdPASS) {
+            rc_task = xTaskCreateWithCaps(
+                RadioRxTask, "radio_rx", 12288, holder, 3, &rx_task, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        }
+        if (rc_task != pdPASS) {
+            rc_task = xTaskCreate(RadioRxTask, "radio_rx", 6144, holder, 3, &rx_task);
+        }
+        if (rc_task != pdPASS) {
+            delete holder;
+            ESP_LOGE(TAG, "Failed to create radio_rx task");
+            break;
+        }
+
+        // Wait for HTTP connection headers
+        while (running_.load() && !abort_requested_.load()) {
+            std::unique_lock<std::mutex> lock(ctx->mtx);
+            ctx->cv_data.wait_for(lock, std::chrono::milliseconds(150),
+                                  [&ctx]() { return ctx->open_done || ctx->stop; });
+            if (ctx->open_done || ctx->stop) {
+                break;
+            }
+        }
+
+        if (abort_requested_.load() || !running_.load()) {
+            ctx->RequestStop();
+            break;
+        }
+
+        bool open_ok = false;
+        RadioCodecType codec_type = RadioCodecType::kUnknown;
+        std::string content_type;
+        {
+            std::lock_guard<std::mutex> lock(ctx->mtx);
+            open_ok = ctx->open_ok;
+            codec_type = ctx->header_codec;
+            content_type = ctx->content_type;
+        }
+
+        if (!open_ok) {
+            ctx->RequestStop();
+            reconnects++;
+            if (reconnects <= kMaxReconnects && !abort_requested_.load()) {
+                for (int w = 0; w < 6 && !abort_requested_.load(); ++w) {
+                    vTaskDelay(pdMS_TO_TICKS(100));
+                }
+                continue;
+            }
+            break;
+        }
+
+        ESP_LOGI(TAG, "Direct radio connected (Content-Type=%s, initial_codec=%d), prebuffering...",
+                 content_type.c_str(), (int)codec_type);
+
+        // Initial jitter prebuffer (~32KB or 2.8s max wait) before starting speaker playback
+        {
+            int64_t prebuf_start = esp_timer_get_time();
+            while (running_.load() && !abort_requested_.load()) {
+                std::unique_lock<std::mutex> lock(ctx->mtx);
+                if (ctx->used >= 32768 || ctx->eof || ctx->stop) {
+                    break;
+                }
+                if ((esp_timer_get_time() - prebuf_start) >= 2800000 && ctx->used >= 6144) {
+                    break;
+                }
+                ctx->cv_data.wait_for(lock, std::chrono::milliseconds(100));
+            }
+        }
+
+        if (abort_requested_.load() || !running_.load()) {
+            ctx->RequestStop();
+            break;
+        }
+
+        void* dec_handle = nullptr;
+        esp_ae_rate_cvt_handle_t resampler = nullptr;
+        uint32_t resampler_src_rate = 0;
+        bool info_reported = false;
+        size_t in_len = 0;
+        std::vector<int16_t> pcm_accum;
+        pcm_accum.reserve(8192);
+        std::vector<int16_t> mono_pcm;
+        mono_pcm.reserve(2048);
+        std::vector<int16_t> resampled;
+        resampled.reserve(2048);
+        int64_t last_stats_us = esp_timer_get_time();
+
+        auto open_decoder = [&](RadioCodecType type) -> bool {
+            if (dec_handle != nullptr) {
+                return true;
+            }
+            if (type == RadioCodecType::kAac) {
+                esp_aac_dec_cfg_t cfg = ESP_AAC_DEC_CONFIG_DEFAULT();
+                cfg.no_adts_header = false;
+                // Decode lightweight base AAC-LC core (~3x lower CPU & stack load)
+                cfg.aac_plus_enable = false;
+                auto err = esp_aac_dec_open(&cfg, sizeof(cfg), &dec_handle);
+                if (err != ESP_AUDIO_ERR_OK || dec_handle == nullptr) {
+                    ESP_LOGE(TAG, "esp_aac_dec_open failed: %d", err);
+                    dec_handle = nullptr;
+                    return false;
+                }
+                ESP_LOGI(TAG, "Opened AAC-LC decoder for radio");
+                return true;
+            }
+            if (type == RadioCodecType::kMp3) {
+                auto err = esp_mp3_dec_open(nullptr, 0, &dec_handle);
+                if (err != ESP_AUDIO_ERR_OK || dec_handle == nullptr) {
+                    ESP_LOGE(TAG, "esp_mp3_dec_open failed: %d", err);
+                    dec_handle = nullptr;
+                    return false;
+                }
+                ESP_LOGI(TAG, "Opened MP3 decoder for radio");
+                return true;
+            }
+            return false;
+        };
+
+        if (codec_type != RadioCodecType::kUnknown && !open_decoder(codec_type)) {
+            ctx->RequestStop();
+            break;
+        }
+
+        while (running_.load() && !abort_requested_.load()) {
+            if (in_len < kWorkBufCap) {
+                size_t pulled = ctx->PopAvailable(raw_in + in_len, kWorkBufCap - in_len);
+                in_len += pulled;
+            }
+
+            if (in_len < 1024) {
+                bool is_eof = false;
+                {
+                    std::unique_lock<std::mutex> lock(ctx->mtx);
+                    if (ctx->used == 0 && !ctx->eof && !ctx->stop) {
+                        // Wait smoothly for a healthy chunk (~4KB) on jitter dip before resuming decode
+                        ctx->cv_data.wait_for(lock, std::chrono::milliseconds(350), [&ctx]() {
+                            return ctx->used >= 4096 || ctx->eof || ctx->stop;
+                        });
+                    }
+                    is_eof = ctx->eof && ctx->used == 0;
+                }
+                size_t pulled = ctx->PopAvailable(raw_in + in_len, kWorkBufCap - in_len);
+                in_len += pulled;
+                if (in_len == 0 && is_eof) {
+                    break;
+                }
+                if (in_len < 64 && !is_eof) {
+                    continue;
+                }
+            }
+
+            if (codec_type == RadioCodecType::kUnknown) {
+                if (in_len < 64) {
+                    continue;
+                }
+                size_t skip = 0;
+                codec_type = DetectRadioCodecFromBytes(raw_in, in_len, &skip);
+                if (codec_type == RadioCodecType::kUnknown) {
+                    if (in_len >= 4096) {
+                        codec_type = RadioCodecType::kMp3;
+                    } else {
+                        continue;
+                    }
+                }
+                if (skip > 0 && skip < in_len) {
+                    memmove(raw_in, raw_in + skip, in_len - skip);
+                    in_len -= skip;
+                }
+                if (!open_decoder(codec_type)) {
+                    break;
+                }
+            }
+
+            size_t offset = 0;
+            bool need_more_data = false;
+            while (offset + 8 <= in_len && running_.load() && !abort_requested_.load()) {
+                size_t frame_off = offset;
+                size_t frame_len = 0;
+                bool has_frame = (codec_type == RadioCodecType::kAac)
+                                     ? FindNextAdtsFrame(raw_in, offset, in_len, &frame_off, &frame_len)
+                                     : FindNextMp3Frame(raw_in, offset, in_len, &frame_off, &frame_len);
+                if (!has_frame) {
+                    offset = frame_off;
+                    need_more_data = true;
+                    break;
+                }
+
+                esp_audio_dec_in_raw_t raw = {
+                    .buffer = raw_in + frame_off,
+                    .len = static_cast<uint32_t>(frame_len),
+                    .consumed = 0,
+                    .frame_recover = ESP_AUDIO_DEC_RECOVERY_NONE,
+                };
+                esp_audio_dec_out_frame_t out_frame = {
+                    .buffer = pcm_guard.get(),
+                    .len = static_cast<uint32_t>(pcm_cap),
+                    .needed_size = 0,
+                    .decoded_size = 0,
+                };
+                esp_audio_dec_info_t dec_info = {};
+
+                esp_audio_err_t ret = (codec_type == RadioCodecType::kAac)
+                                          ? esp_aac_dec_decode(dec_handle, &raw, &out_frame, &dec_info)
+                                          : esp_mp3_dec_decode(dec_handle, &raw, &out_frame, &dec_info);
+
+                if (ret == ESP_AUDIO_ERR_BUFF_NOT_ENOUGH && out_frame.needed_size > pcm_cap &&
+                    out_frame.needed_size <= 65536) {
+                    uint8_t* grown = static_cast<uint8_t*>(
+                        heap_caps_malloc(out_frame.needed_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+                    if (!grown) {
+                        grown = static_cast<uint8_t*>(malloc(out_frame.needed_size));
+                    }
+                    if (!grown) {
+                        ESP_LOGE(TAG, "Failed to grow radio PCM buffer to %u", (unsigned)out_frame.needed_size);
+                        break;
+                    }
+                    pcm_guard.reset(grown);
+                    pcm_cap = out_frame.needed_size;
+                    continue;
+                }
+
+                offset = frame_off + frame_len;
+
+                if (ret != ESP_AUDIO_ERR_OK && ret != ESP_AUDIO_ERR_CONTINUE) {
+                    continue;
+                }
+
+                if (out_frame.decoded_size > 0) {
+                    any_audio_decoded = true;
+                    uint32_t src_rate = dec_info.sample_rate > 0 ? dec_info.sample_rate : 44100;
+                    uint8_t src_ch = dec_info.channel > 0 ? dec_info.channel : 2;
+                    size_t total_samples = out_frame.decoded_size / sizeof(int16_t);
+                    size_t frame_samples = total_samples / src_ch;
+                    const int16_t* pcm_in = reinterpret_cast<const int16_t*>(pcm_guard.get());
+
+                    if (!info_reported) {
+                        info_reported = true;
+                        int kbps = (int)(dec_info.bitrate / 1000);
+                        std::string badge = (codec_type == RadioCodecType::kAac) ? "AAC" : "MP3";
+                        if (kbps > 0) {
+                            badge += " " + std::to_string(kbps) + "k";
+                        }
+                        ESP_LOGI(TAG, "Radio decoded: %s, %uHz, %uch, %ukbps",
+                                 badge.c_str(), (unsigned)src_rate, (unsigned)src_ch, (unsigned)kbps);
+                        {
+                            std::lock_guard<std::mutex> lock(bitrate_mutex_);
+                            current_bitrate_ = badge;
+                        }
+                        if (display != nullptr && ui_overlay) {
+                            display->SetMusicBitrate(badge.c_str());
+                        }
+                    }
+
+                    if (frame_samples > 0) {
+                        mono_pcm.resize(frame_samples);
+                        if (src_ch >= 2 && target_channels == 1) {
+                            for (size_t i = 0; i < frame_samples; ++i) {
+                                int32_t sum = 0;
+                                for (uint8_t c = 0; c < src_ch; ++c) {
+                                    sum += pcm_in[i * src_ch + c];
+                                }
+                                // -2 dB headroom (~0.80x) prevents speaker/PA clipping on loud FM peaks
+                                mono_pcm[i] = static_cast<int16_t>(((sum / src_ch) * 205) >> 8);
+                            }
+                        } else {
+                            for (size_t i = 0; i < frame_samples; ++i) {
+                                mono_pcm[i] = static_cast<int16_t>((static_cast<int32_t>(pcm_in[i]) * 205) >> 8);
+                            }
+                        }
+
+                        if (src_rate != static_cast<uint32_t>(target_sample_rate)) {
+                            if (resampler == nullptr || resampler_src_rate != src_rate) {
+                                if (resampler != nullptr) {
+                                    esp_ae_rate_cvt_close(resampler);
+                                    resampler = nullptr;
+                                }
+                                esp_ae_rate_cvt_cfg_t cfg = {
+                                    .src_rate = src_rate,
+                                    .dest_rate = static_cast<uint32_t>(target_sample_rate),
+                                    .channel = ESP_AUDIO_MONO,
+                                    .bits_per_sample = ESP_AUDIO_BIT16,
+                                    .complexity = 1,
+                                    .perf_type = ESP_AE_RATE_CVT_PERF_TYPE_SPEED,
+                                };
+                                auto rc = esp_ae_rate_cvt_open(&cfg, &resampler);
+                                if (rc != ESP_AE_ERR_OK || resampler == nullptr) {
+                                    ESP_LOGW(TAG, "Radio resampler open failed (%d)", rc);
+                                    resampler = nullptr;
+                                } else {
+                                    resampler_src_rate = src_rate;
+                                }
+                            }
+
+                            if (resampler != nullptr) {
+                                uint32_t max_out = 0;
+                                esp_ae_rate_cvt_get_max_out_sample_num(resampler, (uint32_t)frame_samples, &max_out);
+                                resampled.resize(max_out);
+                                uint32_t actual_out = max_out;
+                                esp_ae_rate_cvt_process(resampler,
+                                                        reinterpret_cast<esp_ae_sample_t>(mono_pcm.data()),
+                                                        (uint32_t)frame_samples,
+                                                        reinterpret_cast<esp_ae_sample_t>(resampled.data()),
+                                                        &actual_out);
+                                pcm_accum.insert(pcm_accum.end(), resampled.begin(), resampled.begin() + actual_out);
+                            } else {
+                                pcm_accum.insert(pcm_accum.end(), mono_pcm.begin(), mono_pcm.end());
+                            }
+                        } else {
+                            pcm_accum.insert(pcm_accum.end(), mono_pcm.begin(), mono_pcm.end());
+                        }
+
+                        int64_t now_stats_us = esp_timer_get_time();
+                        if (now_stats_us - last_stats_us >= 4000000) {
+                            last_stats_us = now_stats_us;
+                            size_t ring_used = 0;
+                            {
+                                std::lock_guard<std::mutex> lock(ctx->mtx);
+                                ring_used = ctx->used;
+                            }
+                            ESP_LOGI(TAG, "Radio stats: ring=%u/%u B, rate=%u->%dHz, ch=%u",
+                                     (unsigned)ring_used, (unsigned)RadioRxContext::kRingCap,
+                                     (unsigned)src_rate, target_sample_rate, (unsigned)src_ch);
+                        }
+
+                        // Push 120ms PCM chunks (2880 samples @ 24kHz) -> ~960ms playback queue cushion
+                        while (pcm_accum.size() >= 2880 && running_.load() && !abort_requested_.load()) {
+                            std::vector<int16_t> chunk(pcm_accum.begin(), pcm_accum.begin() + 2880);
+                            pcm_accum.erase(pcm_accum.begin(), pcm_accum.begin() + 2880);
+                            if (!app.GetAudioService().PushPcmToPlaybackQueue(std::move(chunk), true)) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (offset > 0) {
+                if (offset < in_len) {
+                    memmove(raw_in, raw_in + offset, in_len - offset);
+                    in_len -= offset;
+                } else {
+                    in_len = 0;
+                }
+            }
+
+            if (need_more_data && in_len < kWorkBufCap) {
+                size_t pulled = ctx->PopAvailable(raw_in + in_len, kWorkBufCap - in_len);
+                in_len += pulled;
+                if (pulled == 0) {
+                    std::unique_lock<std::mutex> lock(ctx->mtx);
+                    if (ctx->used == 0 && !ctx->eof && !ctx->stop) {
+                        ctx->cv_data.wait_for(lock, std::chrono::milliseconds(150));
+                    }
+                    if (ctx->eof && ctx->used == 0) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        ctx->RequestStop();
+        if (!pcm_accum.empty() && !abort_requested_.load()) {
+            app.GetAudioService().PushPcmToPlaybackQueue(std::move(pcm_accum), true);
+        }
+
+        if (resampler != nullptr) {
+            esp_ae_rate_cvt_close(resampler);
+            resampler = nullptr;
+        }
+        if (dec_handle != nullptr) {
+            if (codec_type == RadioCodecType::kAac) {
+                esp_aac_dec_close(dec_handle);
+            } else if (codec_type == RadioCodecType::kMp3) {
+                esp_mp3_dec_close(dec_handle);
+            }
+            dec_handle = nullptr;
+        }
+
+        if (abort_requested_.load() || !running_.load()) {
+            break;
+        }
+        reconnects++;
+        if (reconnects <= kMaxReconnects) {
+            ESP_LOGI(TAG, "Reconnecting direct radio (%d/%d)...", reconnects, kMaxReconnects);
+            for (int w = 0; w < 5 && !abort_requested_.load(); ++w) {
+                vTaskDelay(pdMS_TO_TICKS(100));
+            }
+        }
+    }
+
+    if (orig_prio < 4) {
+        vTaskPrioritySet(nullptr, orig_prio);
+    }
+
+    bool was_aborted = abort_requested_.load();
+    if (!was_aborted) {
+        int wait_ms = 0;
+        while (!app.GetAudioService().IsPlaybackIdle() && wait_ms < 2000 && !abort_requested_.load()) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            wait_ms += 100;
+        }
+    } else {
+        app.GetAudioService().ResetDecoder();
+    }
+
+    is_playing_ = false;
+    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    if (!play_requested_.load() && !query_requested_.load()) {
+        if (!Board::GetInstance().IsChronchiMode()) {
+            app.GetAudioService().EnableWakeWordDetection(true);
+        }
+
+        if (display != nullptr && ui_overlay) {
+            display->StopMusicVisualizer();
+            if (!was_aborted && !any_audio_decoded) {
+                display->ShowNotification("Gagal memutar radio", 2500);
+            } else {
+                display->SetChatMessage("assistant", "");
+                display->SetChatMessage("system", "");
+                display->SetStatus(Lang::Strings::STANDBY);
+                display->SetEmotion("neutral");
+            }
+        }
+
+        app.Schedule([this, &app]() {
+            if (!is_playing_.load() && !play_requested_.load() && !query_requested_.load()) {
+                app.SetDeviceState(kDeviceStateIdle);
+            }
+        });
     }
 }
 

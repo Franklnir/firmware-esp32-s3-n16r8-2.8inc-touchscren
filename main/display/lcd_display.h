@@ -91,10 +91,7 @@ protected:
     lv_obj_t* cp_bright_label_ = nullptr;
     lv_obj_t* cp_theme_icon_btn_ = nullptr;
     lv_obj_t* cp_theme_icon_label_ = nullptr;
-    lv_obj_t* cp_color_box_ = nullptr;
     bool cp_visible_ = false;
-    uint32_t cp_theme_last_click_ = 0;
-    int cp_theme_color_idx_ = 0;
 
     // Chat Font Size Control (0: 14px, 1: 16px, 2: 20px, 3: 30px)
     int chat_font_level_ = 1;
@@ -111,15 +108,6 @@ protected:
     lv_obj_t* bright_overlay_card_ = nullptr;
     lv_obj_t* bright_overlay_slider_ = nullptr;
     lv_obj_t* bright_overlay_label_ = nullptr;
-
-    // Header Icon Color Overlay
-    lv_obj_t* header_color_overlay_card_ = nullptr;
-    lv_obj_t* preview_rot_label_ = nullptr;
-    lv_obj_t* preview_bright_label_ = nullptr;
-    lv_obj_t* preview_vol_label_ = nullptr;
-    lv_obj_t* preview_wifi_label_ = nullptr;
-    lv_obj_t* preview_bat_label_ = nullptr;
-    lv_obj_t* preview_bat_pct_label_ = nullptr;
 
     bool overlay_visible_ = false;
 
@@ -175,7 +163,6 @@ protected:
     void CreateControlCenter();
     void UpdateControlCenterValues();
     void UpdateTextSizeOverlayUI();
-    void UpdateHeaderColorOverlayUI();
 
     void InitializeLcdThemes();
     void ShowEmotion();
@@ -237,7 +224,6 @@ public:
     void ShowVolumeOverlay();
     void ShowBrightnessOverlay();
     void ShowTextSizeOverlay();
-    void ShowHeaderColorOverlay();
     virtual void SetHeaderIconColor(uint32_t color_hex) override;
     void SetOnHeaderIconColorChanged(std::function<void(uint32_t)> cb) {
         on_header_icon_color_changed_ = std::move(cb);

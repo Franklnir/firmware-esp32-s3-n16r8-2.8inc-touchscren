@@ -184,7 +184,7 @@ void NovaDisplay::ShowRebootModal() {
     lv_obj_set_pos(overlay, 0, 0);
     lv_obj_set_size(overlay, width_, height_);
     lv_obj_clear_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(overlay, lv_color_hex(0x020617), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(overlay, C_DARK, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(overlay, LV_OPA_80, LV_PART_MAIN);
     lv_obj_set_style_border_width(overlay, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(overlay, 0, LV_PART_MAIN);
@@ -413,125 +413,20 @@ void NovaDisplay::TimerReset() {
 }
 
 void NovaDisplay::BuildChronos() {
-    lv_obj_t* root = NewRoot();
-    MakeHeader(root, "CHRONOS");
-
-    char time_text[16] = "--:--", date_text[32] = "WAKTU BELUM TERSINKRON";
-    time_t now_sec = time(nullptr);
-    struct tm info;
-    localtime_r(&now_sec, &info);
-    if (info.tm_year > (2020 - 1900)) {
-        if (use_24hour_) {
-            snprintf(time_text, sizeof(time_text), "%02d:%02d", info.tm_hour, info.tm_min);
-        } else {
-            int h = info.tm_hour % 12;
-            if (h == 0)
-                h = 12;
-            snprintf(time_text, sizeof(time_text), "%d:%02d %s", h, info.tm_min,
-                     info.tm_hour >= 12 ? "PM" : "AM");
-        }
-        static const char* months[] = {"JAN", "FEB", "MAR", "APR", "MEI", "JUN",
-                                       "JUL", "AGU", "SEP", "OKT", "NOV", "DES"};
-        snprintf(date_text, sizeof(date_text), "%02d %s %04d", info.tm_mday, months[info.tm_mon],
-                 info.tm_year + 1900);
+    switch (chronos_screen_) {
+        case 1: BuildChronosApps(); break;
+        case 2: BuildWeather(); break;
+        case 3: BuildChronosSettings(); break;
+        case 4: BuildNotif(); break;
+        case 8: BuildChronosFiles(); break;
+        case 9: BuildChronosNavigation(); break;
+        case 10: BuildChronosCalendar(); break;
+        case 11: BuildChronosTimer(); break;
+        case 5: BuildChronosInfo(); break;
+        case 6: BuildChronosFaces(); break;
+        case 7: BuildChronosQr(); break;
+        default: BuildChronosClock(); break;
     }
-
-    uint16_t shown = timer_remaining_seconds_;
-    if (timer_running_) {
-        uint32_t now = esp_timer_get_time() / 1000;
-        int32_t delta = (int32_t)(timer_end_at_ - now);
-        shown = (delta > 0) ? (uint16_t)((delta + 999) / 1000) : 0;
-    }
-    char timer_txt[16];
-    snprintf(timer_txt, sizeof(timer_txt), "%02u:%02u", shown / 60, shown % 60);
-    const char* action_txt = timer_running_ ? "JEDA" : (shown == 0 ? "SELESAI" : "MULAI");
-
-    if (width_ > 240) {
-        // === LANDSCAPE LAYOUT (320x240) ===
-        // Left Column (w=144): Clock card + Launch Chronchi button
-        lv_obj_t* clk_card = MakePanel(root, 10, 38, 144, 92, C_PANEL, C_BORDER, 10);
-        MakeLabel(clk_card, "WAKTU LOKAL", 10, 6, 124, 14, FONT_10, C_CYAN);
-        clock_label_ = MakeCenteredLabel(clk_card, time_text, 0, 20, 144, 38, FONT_28, C_TEXT);
-        date_label_ = MakeCenteredLabel(clk_card, date_text, 0, 62, 144, 16, FONT_10, C_MUTED);
-
-        lv_obj_t* btn_nav = MakeButton(root, "🧭 BUKA NAVIGASI", 10, 136, 144, 66, lv_color_hex(0x132238),
-                   lv_color_hex(0x0284C7), lv_color_hex(0x38BDF8), FONT_12, OnNavClicked, this);
-        lv_obj_set_user_data(btn_nav, (void*)(intptr_t)PAGE_NAV);
-
-        // Right Column (w=150): Pomodoro Timer card
-        lv_obj_t* tcard = MakePanel(root, 160, 38, 150, 164, C_PANEL, C_BORDER, 10);
-        MakeIcon(tcard, ICON_CHRONOS, 8, 8, C_AMBER, 20);
-        MakeLabel(tcard, "TIMER POMODORO", 32, 10, 110, 16, FONT_10, C_MUTED);
-        timer_label_ = MakeCenteredLabel(tcard, timer_txt, 0, 32, 150, 36, FONT_28, C_CYAN);
-
-        MakeButton(
-            tcard, action_txt, 10, 74, 130, 28, C_CYAN, C_CYAN, C_BG, FONT_12,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self)
-                    self->TimerAction();
-            },
-            this);
-
-        MakeButton(
-            tcard, "ULANGI", 10, 108, 130, 24, C_PANEL_2, C_BORDER, C_TEXT, FONT_12,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self)
-                    self->TimerReset();
-            },
-            this);
-
-        MakeCenteredLabel(tcard, timer_running_ ? "Sesi berjalan" : "Fokus 25 menit", 0, 140, 150,
-                          14, FONT_10, C_MUTED);
-    } else {
-        // === PORTRAIT LAYOUT (240x320) ===
-        MakeLabel(root, "JAM LOKAL & WAKTU", 14, 40, 212, 14, FONT_10, C_CYAN);
-        clock_label_ = MakeCenteredLabel(root, time_text, 8, 54, 224, 36, FONT_36, C_TEXT);
-        date_label_ = MakeCenteredLabel(root, date_text, 8, 92, 224, 16, FONT_12, C_MUTED);
-
-        lv_obj_t* tcard = MakePanel(root, 12, 114, 216, 104, C_PANEL, C_BORDER, 12);
-        MakeIcon(tcard, ICON_CHRONOS, 10, 10, C_AMBER, 22);
-        MakeLabel(tcard, "TIMER FOKUS POMODORO", 38, 12, 164, 16, FONT_10, C_MUTED);
-
-        timer_label_ = MakeLabel(tcard, timer_txt, 12, 34, 111, 36, FONT_28, C_CYAN);
-
-        MakeButton(
-            tcard, action_txt, 130, 34, 74, 28, C_CYAN, C_CYAN, C_BG, FONT_12,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self)
-                    self->TimerAction();
-            },
-            this);
-
-        MakeButton(
-            tcard, "ULANGI", 130, 66, 74, 24, C_PANEL_2, C_BORDER, C_TEXT, FONT_12,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self)
-                    self->TimerReset();
-            },
-            this);
-
-        MakeLabel(tcard, timer_running_ ? "Sesi fokus berjalan" : "Sesi fokus 25 menit", 12, 76,
-                  110, 16, FONT_10, C_MUTED);
-
-        // Tombol pintasan langsung ke Navigasi Google Maps
-        lv_obj_t* btn_nav = MakeButton(root, "🧭 BUKA NAVIGASI GOOGLE MAPS", 12, 226, 216, 40, lv_color_hex(0x132238),
-                   lv_color_hex(0x0284C7), lv_color_hex(0x38BDF8), FONT_12, OnNavClicked, this);
-        lv_obj_set_user_data(btn_nav, (void*)(intptr_t)PAGE_NAV);
-    }
-
-    MakeBottomNav(root, PAGE_CHRONOS);
 }
 
 void NovaDisplay::BuildPinLab() {

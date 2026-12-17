@@ -418,7 +418,9 @@ void Application::HandleActivationDoneEvent() {
     auto display = Board::GetInstance().GetDisplay();
     std::string message = std::string(Lang::Strings::VERSION) + ota_->GetCurrentVersion();
     display->ShowNotification(message.c_str());
-    display->SetChatMessage("system", "");
+    display->SetChatMessage(
+        "system",
+        "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.");
 
     // Release OTA object after activation is complete
     ota_.reset();
@@ -505,7 +507,9 @@ void Application::CheckAssetsVersion() {
     // Apply assets safely via main event loop
     Schedule([display]() {
         Assets::GetInstance().Apply();
-        display->SetChatMessage("system", "");
+        display->SetChatMessage(
+        "system",
+        "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.");
         display->SetEmotion("robot_2");
     });
 }
@@ -852,7 +856,9 @@ void Application::DismissAlert() {
         auto display = Board::GetInstance().GetDisplay();
         display->SetStatus(Lang::Strings::STANDBY);
         display->SetEmotion("neutral");
-        display->SetChatMessage("system", "");
+        display->SetChatMessage(
+        "system",
+        "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.");
     }
 }
 
@@ -1109,7 +1115,9 @@ void Application::HandleStateChangedEvent() {
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);
             display->SetEmotion("neutral");
-            display->SetChatMessage("system", "");
+            display->SetChatMessage(
+        "system",
+        "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.");
             break;
         case kDeviceStateListening:
             display->SetStatus(Lang::Strings::LISTENING);

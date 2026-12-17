@@ -9,20 +9,19 @@ void LcdDisplay::SetupUI_Theme2() {
     auto icon_font = lvgl_theme->icon_font()->font();
     auto large_icon_font = lvgl_theme->large_icon_font()->font();
 
-    const auto* synced = GetCurrentSyncedTheme();
-    const auto* synced_bg = GetCurrentSyncedBg();
-    lv_color_t xz_bg =
-        (synced_bg) ? lv_color_hex(synced_bg->bg_color) : lvgl_theme->background_color();
-    lv_color_t xz_panel =
-        (synced_bg) ? lv_color_hex(synced_bg->panel_color) : lvgl_theme->background_color();
-    lv_color_t xz_border =
-        (synced_bg) ? lv_color_hex(synced_bg->border_color) : lvgl_theme->border_color();
-    lv_color_t xz_accent = (synced) ? lv_color_hex(synced->accent_color) : lv_color_hex(0x63DDF2);
+    const auto eff = GetEffectiveUiThemeColors(
+        lv_color_to_int(lvgl_theme->background_color()), 0x141F31,
+        lv_color_to_int(lvgl_theme->border_color()), 0x63DDF2, header_icon_color_);
+    lv_color_t xz_bg = lv_color_hex(eff.bg_color);
+    lv_color_t xz_bar = lv_color_hex(eff.bar_color);
+    lv_color_t xz_border = lv_color_hex(eff.border_color);
+    lv_color_t xz_text = lv_color_hex(eff.text_color);
 
     auto screen = lv_screen_active();
     lv_obj_set_style_text_font(screen, text_font, 0);
-    lv_obj_set_style_text_color(screen, lvgl_theme->text_color(), 0);
-    lv_obj_set_style_bg_color(screen, xz_bg, 0);
+    lv_obj_set_style_text_color(screen, xz_text, 0);
+    ApplyLcdGlassBackdrop(screen, eff.mode, xz_bg, width_, height_,
+                          lvgl_theme->background_image() == nullptr);
 
     /* Container */
     container_ = lv_obj_create(screen);
@@ -32,11 +31,16 @@ void LcdDisplay::SetupUI_Theme2() {
     lv_obj_set_style_pad_all(container_, 0, 0);
     lv_obj_set_style_border_width(container_, 0, 0);
     lv_obj_set_style_pad_row(container_, 0, 0);
-    if (lvgl_theme->background_image() != nullptr) {
+    if (lvgl_theme->background_image() != nullptr && eff.mode == UI_THEME_MODE_CUSTOM) {
         lv_obj_set_style_bg_image_src(container_, lvgl_theme->background_image()->image_dsc(), 0);
+        lv_obj_set_style_bg_opa(container_, LV_OPA_COVER, 0);
+    } else if (eff.mode == UI_THEME_MODE_GLASS) {
+        lv_obj_set_style_bg_image_src(container_, nullptr, 0);
+        lv_obj_set_style_bg_opa(container_, LV_OPA_TRANSP, 0);
     } else {
         lv_obj_set_style_bg_image_src(container_, nullptr, 0);
         lv_obj_set_style_bg_color(container_, xz_bg, 0);
+        lv_obj_set_style_bg_opa(container_, LV_OPA_COVER, 0);
     }
     lv_obj_set_style_border_color(container_, xz_border, 0);
     lv_obj_remove_flag(container_, LV_OBJ_FLAG_SCROLLABLE);
@@ -47,16 +51,18 @@ void LcdDisplay::SetupUI_Theme2() {
     lv_obj_align(preview_image_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(preview_image_, LV_OBJ_FLAG_HIDDEN);
 
-    /* Layer 1: Top bar - header with avatar on left, wifi & battery on right (matches Nova OS C_BG
-     * & C_BORDER) */
+    /* Layer 1: Top bar - header matching active theme */
     top_bar_ = lv_obj_create(container_);
     lv_obj_set_size(top_bar_, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_radius(top_bar_, 0, 0);
-    lv_obj_set_style_bg_opa(top_bar_, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(top_bar_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(top_bar_, (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_80 : LV_OPA_COVER,
+                            0);
+    lv_obj_set_style_bg_color(top_bar_, xz_bar, 0);
     lv_obj_set_style_border_side(top_bar_, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(top_bar_, 1, 0);
+    lv_obj_set_style_border_width(top_bar_, (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1, 0);
     lv_obj_set_style_border_color(top_bar_, xz_border, 0);
+    lv_obj_set_style_border_opa(top_bar_,
+                                  (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_50 : LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(top_bar_, 0, 0);
     lv_obj_set_style_pad_top(top_bar_, 3, 0);
     lv_obj_set_style_pad_bottom(top_bar_, 3, 0);
@@ -78,7 +84,7 @@ void LcdDisplay::SetupUI_Theme2() {
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(left_box, 5, 0);
 
-    lv_color_t hdr_clr = lv_color_hex(header_icon_color_);
+    lv_color_t hdr_clr = lv_color_hex(eff.header_icon_color);
 
     // 1. Rotation Button (Tap rotates display by 90 degrees)
     lv_obj_t* rot_btn = lv_obj_create(left_box);
@@ -228,7 +234,7 @@ void LcdDisplay::SetupUI_Theme2() {
     notification_label_ = lv_label_create(status_bar_);
     lv_obj_set_width(notification_label_, 80);
     lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(notification_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(notification_label_, xz_text, 0);
     lv_label_set_text(notification_label_, "");
     lv_obj_align(notification_label_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
@@ -237,7 +243,7 @@ void LcdDisplay::SetupUI_Theme2() {
     lv_obj_set_width(status_label_, 80);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(status_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(status_label_, xz_text, 0);
     lv_label_set_text(status_label_, Lang::Strings::INITIALIZING);
     lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
 
@@ -248,8 +254,9 @@ void LcdDisplay::SetupUI_Theme2() {
     lv_obj_set_flex_grow(content_, 1);
     lv_obj_set_style_pad_all(content_, lvgl_theme->spacing(4), 0);
     lv_obj_set_style_border_width(content_, 0, 0);
-    lv_obj_set_style_bg_color(content_, xz_bg, 0);  // Background for chat area matches theme
-    lv_obj_set_style_bg_opa(content_, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(content_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(content_, (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_TRANSP : LV_OPA_COVER,
+                            0);
 
     // Enable touch scrolling for chat content
     lv_obj_add_flag(content_, LV_OBJ_FLAG_SCROLLABLE);
@@ -464,29 +471,45 @@ void LcdDisplay::SetChatMessage_Theme2(const char* role, const char* content) {
     lv_obj_set_width(msg_bubble, final_bubble_w);
     lv_obj_set_height(msg_bubble, LV_SIZE_CONTENT);
 
-    // Set alignment and style based on message role and current theme
+    // Set alignment and style based on message role and active theme
+    const auto eff = GetEffectiveUiThemeColors(
+        lv_color_to_int(lvgl_theme->background_color()), 0x141F31,
+        lv_color_to_int(lvgl_theme->border_color()), 0x63DDF2, header_icon_color_);
+    lv_color_t border_col = (eff.mode == UI_THEME_MODE_CUSTOM) ? lvgl_theme->border_color()
+                                                               : lv_color_hex(eff.border_color);
+    lv_color_t stamp_color = lvgl_theme->text_color();
+
     if (strcmp(role, "user") == 0) {
-        lv_color_t bubble_bg = lvgl_theme->user_bubble_color();
+        lv_color_t bubble_bg = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                   ? lvgl_theme->user_bubble_color()
+                                   : lv_color_hex(eff.user_bubble_color);
         lv_color_t text_col = GetContrastTextColor(bubble_bg);
-        lv_obj_set_style_bg_color(msg_bubble, bubble_bg, 0);
-        lv_obj_set_style_bg_opa(msg_bubble, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(msg_bubble, 1, 0);
-        lv_obj_set_style_border_color(msg_bubble, lvgl_theme->border_color(), 0);
+        stamp_color = text_col;
+        StyleLcdCardSurface(msg_bubble, eff.mode, bubble_bg, border_col, 8, true);
         lv_obj_set_style_text_color(msg_text, text_col, 0);
         lv_obj_set_style_flex_grow(msg_bubble, 0, 0);
     } else if (strcmp(role, "assistant") == 0) {
-        lv_color_t bubble_bg = lvgl_theme->assistant_bubble_color();
+        lv_color_t bubble_bg = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                   ? lvgl_theme->assistant_bubble_color()
+                                   : lv_color_hex(eff.assistant_bubble_color);
         lv_color_t text_col = GetContrastTextColor(bubble_bg);
-        lv_obj_set_style_bg_color(msg_bubble, bubble_bg, 0);
-        lv_obj_set_style_bg_opa(msg_bubble, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(msg_bubble, 1, 0);
-        lv_obj_set_style_border_color(msg_bubble, lvgl_theme->border_color(), 0);
+        stamp_color = text_col;
+        StyleLcdCardSurface(msg_bubble, eff.mode, bubble_bg, border_col, 8, true);
         lv_obj_set_style_text_color(msg_text, text_col, 0);
         lv_obj_set_style_flex_grow(msg_bubble, 0, 0);
     } else if (strcmp(role, "system") == 0) {
-        lv_obj_set_style_bg_color(msg_bubble, lvgl_theme->system_bubble_color(), 0);
-        lv_obj_set_style_bg_opa(msg_bubble, LV_OPA_70, 0);
-        lv_obj_set_style_text_color(msg_text, lvgl_theme->system_text_color(), 0);
+        lv_color_t sys_bg = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                ? lvgl_theme->system_bubble_color()
+                                : lv_color_hex(eff.system_bubble_color);
+        lv_color_t sys_txt = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                 ? lvgl_theme->system_text_color()
+                                 : lv_color_hex(eff.system_text_color);
+        stamp_color = sys_txt;
+        StyleLcdCardSurface(msg_bubble, eff.mode, sys_bg, border_col, 8, false);
+        if (eff.mode == UI_THEME_MODE_CUSTOM) {
+            lv_obj_set_style_bg_opa(msg_bubble, LV_OPA_70, 0);
+        }
+        lv_obj_set_style_text_color(msg_text, sys_txt, 0);
         lv_obj_set_style_flex_grow(msg_bubble, 0, 0);
     }
 
@@ -502,10 +525,6 @@ void LcdDisplay::SetChatMessage_Theme2(const char* role, const char* content) {
             int sec = (int)(esp_timer_get_time() / 1000000);
             snprintf(time_str, sizeof(time_str), "%02d:%02d", (sec / 3600) % 24, (sec / 60) % 60);
         }
-
-        lv_color_t stamp_color = (strcmp(role, "user") == 0)
-                                     ? GetContrastTextColor(lvgl_theme->user_bubble_color())
-                                     : GetContrastTextColor(lvgl_theme->assistant_bubble_color());
 
         lv_obj_t* footer_row = lv_obj_create(msg_bubble);
         lv_obj_set_width(footer_row, inner_w);
@@ -612,27 +631,29 @@ void LcdDisplay::SetupUI_Theme1() {
     auto icon_font = lvgl_theme->icon_font()->font();
     auto large_icon_font = lvgl_theme->large_icon_font()->font();
 
-    const auto* synced = GetCurrentSyncedTheme();
-    const auto* synced_bg = GetCurrentSyncedBg();
-    lv_color_t xz_bg =
-        (synced_bg) ? lv_color_hex(synced_bg->bg_color) : lvgl_theme->background_color();
-    lv_color_t xz_border =
-        (synced_bg) ? lv_color_hex(synced_bg->border_color) : lvgl_theme->border_color();
-    lv_color_t xz_accent = (synced) ? lv_color_hex(synced->accent_color) : lv_color_hex(0x63DDF2);
+    const auto eff = GetEffectiveUiThemeColors(
+        lv_color_to_int(lvgl_theme->background_color()), 0x141F31,
+        lv_color_to_int(lvgl_theme->border_color()), 0x63DDF2, header_icon_color_);
+    lv_color_t xz_bg = lv_color_hex(eff.bg_color);
+    lv_color_t xz_bar = lv_color_hex(eff.bar_color);
+    lv_color_t xz_border = lv_color_hex(eff.border_color);
+    lv_color_t xz_text = lv_color_hex(eff.text_color);
 
     auto screen = lv_screen_active();
     lv_obj_set_style_text_font(screen, text_font, 0);
-    lv_obj_set_style_text_color(screen, lvgl_theme->text_color(), 0);
-    lv_obj_set_style_bg_color(screen, xz_bg, 0);
+    lv_obj_set_style_text_color(screen, xz_text, 0);
+    ApplyLcdGlassBackdrop(screen, eff.mode, xz_bg, width_, height_,
+                          lvgl_theme->background_image() == nullptr ||
+                              eff.mode != UI_THEME_MODE_CUSTOM);
 
-    /* Clean Solid Dynamic Background Container - Fits exactly between header (top_bar_) and bottom
-     * nav */
+    /* Clean Solid Dynamic Background Container - Fits between header (top_bar_) and bottom nav */
     container_ = lv_obj_create(screen);
     lv_obj_set_size(container_, width_, height_ - 60);
     lv_obj_set_style_radius(container_, 0, 0);
     lv_obj_set_style_pad_all(container_, 0, 0);
     lv_obj_set_style_border_width(container_, 0, 0);
-    lv_obj_set_style_bg_opa(container_, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(container_, (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_TRANSP : LV_OPA_COVER,
+                            0);
     lv_obj_set_style_bg_color(container_, xz_bg, 0);
     lv_obj_align(container_, LV_ALIGN_TOP_MID, 0, 30);
     lv_obj_remove_flag(container_, LV_OBJ_FLAG_CLICKABLE);
@@ -645,7 +666,7 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_image_set_inner_align(bg_image_, LV_IMAGE_ALIGN_COVER);
     lv_obj_remove_flag(bg_image_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(bg_image_, LV_OBJ_FLAG_SCROLLABLE);
-    if (lvgl_theme->background_image() != nullptr) {
+    if (lvgl_theme->background_image() != nullptr && eff.mode == UI_THEME_MODE_CUSTOM) {
         lv_image_set_src(bg_image_, lvgl_theme->background_image()->image_dsc());
         lv_obj_remove_flag(bg_image_, LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -663,7 +684,7 @@ void LcdDisplay::SetupUI_Theme1() {
 
     emoji_label_ = lv_label_create(emoji_box_);
     lv_obj_set_style_text_font(emoji_label_, large_icon_font, 0);
-    lv_obj_set_style_text_color(emoji_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(emoji_label_, xz_text, 0);
     lv_label_set_text(emoji_label_, MATERIAL_SYMBOLS_ROBOT_2);
     lv_obj_center(emoji_label_);
 
@@ -677,15 +698,18 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_align(preview_image_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(preview_image_, LV_OBJ_FLAG_HIDDEN);
 
-    /* Layer 1: Top bar - for status icons (matches Nova OS C_BG & C_BORDER) */
+    /* Layer 1: Top bar - matches active theme */
     top_bar_ = lv_obj_create(screen);
     lv_obj_set_size(top_bar_, width_, 30);
     lv_obj_set_style_radius(top_bar_, 0, 0);
-    lv_obj_set_style_bg_opa(top_bar_, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(top_bar_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(top_bar_, (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_80 : LV_OPA_COVER,
+                            0);
+    lv_obj_set_style_bg_color(top_bar_, xz_bar, 0);
     lv_obj_set_style_border_side(top_bar_, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_color(top_bar_, xz_border, 0);
-    lv_obj_set_style_border_width(top_bar_, 1, 0);
+    lv_obj_set_style_border_width(top_bar_, (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1, 0);
+    lv_obj_set_style_border_opa(top_bar_,
+                                  (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_50 : LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(top_bar_, 0, 0);
     lv_obj_set_style_pad_top(top_bar_, 3, 0);
     lv_obj_set_style_pad_bottom(top_bar_, 3, 0);
@@ -708,7 +732,7 @@ void LcdDisplay::SetupUI_Theme1() {
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(left_box, 5, 0);
 
-    lv_color_t hdr_clr = lv_color_hex(header_icon_color_);
+    lv_color_t hdr_clr = lv_color_hex(eff.header_icon_color);
 
     lv_obj_t* rot_btn = lv_obj_create(left_box);
     lv_obj_set_size(rot_btn, 24, 24);
@@ -875,7 +899,7 @@ void LcdDisplay::SetupUI_Theme1() {
     notification_label_ = lv_label_create(status_bar_);
     lv_obj_set_width(notification_label_, 80);
     lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(notification_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(notification_label_, xz_text, 0);
     lv_label_set_text(notification_label_, "");
     lv_obj_align(notification_label_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
@@ -884,7 +908,7 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_set_width(status_label_, 80);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(status_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(status_label_, xz_text, 0);
     lv_label_set_text(status_label_, Lang::Strings::INITIALIZING);
     lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
 
@@ -894,9 +918,9 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_set_width(bottom_bar_, lv_pct(100));
     lv_obj_set_height(bottom_bar_, LV_SIZE_CONTENT);
     lv_obj_set_style_radius(bottom_bar_, 0, 0);
-    lv_obj_set_style_bg_color(bottom_bar_, lvgl_theme->background_color(), 0);
-    lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_50, 0);
-    lv_obj_set_style_text_color(bottom_bar_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_bg_color(bottom_bar_, xz_bar, 0);
+    lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_70, 0);
+    lv_obj_set_style_text_color(bottom_bar_, xz_text, 0);
     lv_obj_set_style_pad_all(bottom_bar_, lvgl_theme->spacing(4), 0);
     lv_obj_set_style_border_width(bottom_bar_, 0, 0);
     lv_obj_set_scrollbar_mode(bottom_bar_, LV_SCROLLBAR_MODE_OFF);
@@ -908,7 +932,7 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_set_width(chat_message_label_, lv_pct(96));
     lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(chat_message_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(chat_message_label_, xz_text, 0);
     lv_obj_align(chat_message_label_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);  // Hide until there is content
 #else
@@ -917,7 +941,7 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_set_size(bottom_bar_, lv_pct(100), text_font->line_height + lvgl_theme->spacing(8));
     lv_obj_set_style_radius(bottom_bar_, 0, 0);
     lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(bottom_bar_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(bottom_bar_, xz_text, 0);
     lv_obj_set_style_border_width(bottom_bar_, 0, 0);
     lv_obj_set_style_pad_all(bottom_bar_, 0, 0);
     lv_obj_set_style_pad_left(bottom_bar_, lvgl_theme->spacing(4), 0);
@@ -931,7 +955,7 @@ void LcdDisplay::SetupUI_Theme1() {
     lv_obj_set_width(chat_message_label_, lv_pct(96));
     lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(chat_message_label_, lvgl_theme->text_color(), 0);
+    lv_obj_set_style_text_color(chat_message_label_, xz_text, 0);
     lv_obj_align(chat_message_label_, LV_ALIGN_CENTER, 0, 0);
 
     // Start scrolling after a delay (short text won't scroll)

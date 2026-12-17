@@ -559,4 +559,116 @@ inline void ResolveEffectiveTextColor(uint32_t bg_hex, uint32_t& out_text, uint3
     }
 }
 
+enum UiThemeModeId : uint8_t {
+    UI_THEME_MODE_CUSTOM = 0,
+    UI_THEME_MODE_EPAPER = 1,
+    UI_THEME_MODE_NEOBRUTALISM = 2,
+    UI_THEME_MODE_GLASS = 3,
+};
+
+inline uint8_t GetActiveUiThemeMode() {
+    Settings nova_s("nova", false);
+    int m = nova_s.GetInt("ui_theme", UI_THEME_MODE_CUSTOM);
+    if (m < UI_THEME_MODE_CUSTOM || m > UI_THEME_MODE_GLASS) {
+        return UI_THEME_MODE_CUSTOM;
+    }
+    return static_cast<uint8_t>(m);
+}
+
+struct ActiveUiThemeColors {
+    uint8_t mode;
+    uint32_t bg_color;
+    uint32_t bar_color;
+    uint32_t panel_color;
+    uint32_t panel2_color;
+    uint32_t border_color;
+    uint32_t accent_color;
+    uint32_t text_color;
+    uint32_t muted_color;
+    uint32_t header_icon_color;
+    uint32_t user_bubble_color;
+    uint32_t assistant_bubble_color;
+    uint32_t system_bubble_color;
+    uint32_t system_text_color;
+};
+
+inline ActiveUiThemeColors GetEffectiveUiThemeColors(uint32_t custom_bg_fallback = 0x0B1220,
+                                                       uint32_t custom_panel_fallback = 0x141F31,
+                                                       uint32_t custom_border_fallback = 0x2B3B52,
+                                                       uint32_t custom_accent_fallback = 0x63DDF2,
+                                                       uint32_t custom_hdr_icon_clr = 0xFFFFFF) {
+    ActiveUiThemeColors out{};
+    out.mode = GetActiveUiThemeMode();
+
+    if (out.mode == UI_THEME_MODE_EPAPER) {
+        out.bg_color = 0xF2EDE2;
+        out.bar_color = 0xE8E2D5;
+        out.panel_color = 0xFAF7F0;
+        out.panel2_color = 0xE4DDD0;
+        out.border_color = 0x1E1E1E;
+        out.accent_color = 0x141414;
+        out.text_color = 0x141414;
+        out.muted_color = 0x57534E;
+        out.header_icon_color = 0x141414;
+        out.user_bubble_color = 0xE4DDD0;
+        out.assistant_bubble_color = 0xFAF7F0;
+        out.system_bubble_color = 0xE8E2D5;
+        out.system_text_color = 0x141414;
+        return out;
+    }
+
+    if (out.mode == UI_THEME_MODE_NEOBRUTALISM) {
+        out.bg_color = 0xFEF9C3;
+        out.bar_color = 0xFACC15;
+        out.panel_color = 0xFFFFFF;
+        out.panel2_color = 0xFDE047;
+        out.border_color = 0x000000;
+        out.accent_color = 0xFF4D00;
+        out.text_color = 0x09090B;
+        out.muted_color = 0x3F3F46;
+        out.header_icon_color = 0x09090B;
+        out.user_bubble_color = 0x38BDF8;
+        out.assistant_bubble_color = 0xFFFFFF;
+        out.system_bubble_color = 0xFACC15;
+        out.system_text_color = 0x09090B;
+        return out;
+    }
+
+    if (out.mode == UI_THEME_MODE_GLASS) {
+        out.bg_color = 0x0A1026;
+        out.bar_color = 0x13203E;
+        out.panel_color = 0x1B2B4B;
+        out.panel2_color = 0x283E6B;
+        out.border_color = 0x7DD3FC;
+        out.accent_color = 0x38BDF8;
+        out.text_color = 0xF8FAFC;
+        out.muted_color = 0xBAE6FD;
+        out.header_icon_color = 0xE0F2FE;
+        out.user_bubble_color = 0x1D4ED8;
+        out.assistant_bubble_color = 0x1B2B4B;
+        out.system_bubble_color = 0x13203E;
+        out.system_text_color = 0xBAE6FD;
+        return out;
+    }
+
+    const auto* synced = GetCurrentSyncedTheme();
+    const auto* synced_bg = GetCurrentSyncedBg();
+    out.bg_color = synced_bg ? synced_bg->bg_color : (synced ? synced->bg_color : custom_bg_fallback);
+    out.bar_color = out.bg_color;
+    out.panel_color =
+        synced_bg ? synced_bg->panel_color : (synced ? synced->panel_color : custom_panel_fallback);
+    out.panel2_color =
+        synced_bg ? synced_bg->panel2_color : (synced ? synced->panel2_color : custom_panel_fallback);
+    out.border_color =
+        synced_bg ? synced_bg->border_color : (synced ? synced->border_color : custom_border_fallback);
+    out.accent_color = synced ? synced->accent_color : custom_accent_fallback;
+    out.header_icon_color = custom_hdr_icon_clr;
+    ResolveEffectiveTextColor(out.bg_color, out.text_color, out.muted_color);
+    out.user_bubble_color = 0;
+    out.assistant_bubble_color = 0;
+    out.system_bubble_color = 0;
+    out.system_text_color = 0;
+    return out;
+}
+
 

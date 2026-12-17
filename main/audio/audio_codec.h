@@ -6,9 +6,12 @@
 #include <driver/i2s_std.h>
 #include <esp_idf_version.h>
 
-#include <vector>
-#include <string>
+#include <array>
+#include <cstdint>
 #include <functional>
+#include <mutex>
+#include <string>
+#include <vector>
 
 #include "board.h"
 
@@ -26,6 +29,12 @@
 
 class AudioCodec {
 public:
+    static constexpr int kEqBandCount = 5;
+    static constexpr int kEqPresetCount = 5;
+    static constexpr int kEqPresetCustom = 5;
+    static constexpr int8_t kEqMinGainDb = -10;
+    static constexpr int8_t kEqMaxGainDb = 10;
+
     AudioCodec();
     virtual ~AudioCodec();
     
@@ -34,7 +43,16 @@ public:
     virtual void EnableInput(bool enable);
     virtual void EnableOutput(bool enable);
 
+    virtual void SetEqPreset(int preset);
+    inline int eq_preset() const { return eq_preset_; }
+    virtual void SetEqCustomBands(const std::array<int8_t, kEqBandCount>& bands, bool persist = true);
+    std::array<int8_t, kEqBandCount> eq_custom_bands() const;
+    std::array<int8_t, kEqBandCount> GetActiveEqBands() const;
+    static const std::array<int8_t, kEqBandCount>& GetEqPresetBands(int preset);
+    static const char* GetEqPresetName(int preset);
+
     virtual void OutputData(std::vector<int16_t>& data);
+    virtual void OutputRawData(const std::vector<int16_t>& data);
     virtual bool InputData(std::vector<int16_t>& data);
     virtual void Start();
 
@@ -66,6 +84,21 @@ protected:
 
     virtual int Read(int16_t* dest, int samples) = 0;
     virtual int Write(const int16_t* data, int samples) = 0;
+
+private:
+    void LoadEqSettings();
+    bool EnsureEqHandleLocked();
+    void RefreshEqParametersLocked();
+    void ApplyEqualizer(std::vector<int16_t>& data);
+
+    mutable std::mutex eq_mutex_;
+    void* eq_handle_ = nullptr;
+    int eq_sample_rate_ = 0;
+    int eq_channels_ = 0;
+    int eq_preset_ = 0;
+    std::array<int8_t, kEqBandCount> eq_custom_gains_{};
+    bool eq_has_non_zero_ = false;
+    uint16_t eq_pre_scale_q8_ = 256;
 };
 
 #endif // _AUDIO_CODEC_H

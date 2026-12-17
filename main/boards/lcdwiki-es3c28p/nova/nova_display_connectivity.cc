@@ -4,6 +4,7 @@ void NovaDisplay::StartWifiScan() {
     if (scan_state_ == 0) {
         return;
     }
+    StopOnlineAudioIfActive();
     scan_state_ = 0;
     wifi_message_ = "Sedang memindai jaringan...";
     scanned_aps_.clear();
@@ -254,25 +255,25 @@ void NovaDisplay::StartWebHotspot() {
     lv_obj_t* modal = lv_obj_create(root);
     lv_obj_set_size(modal, width_, height_);
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(modal, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(modal, C_DARK, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(modal, LV_OPA_70, LV_PART_MAIN);
     lv_obj_set_style_border_width(modal, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(modal, 0, LV_PART_MAIN);
 
     lv_obj_t* card =
-        MakePanel(modal, 12, 50, 216, 216, lv_color_hex(0x18181B), lv_color_hex(0x38BDF8), 12);
+        MakePanel(modal, 12, 50, 216, 216, C_PANEL, C_CYAN, 12);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
-    MakeLabel(card, "HOTSPOT WEB AKTIF", 12, 12, 192, 20, FONT_14, lv_color_hex(0x38BDF8));
+    MakeLabel(card, "HOTSPOT WEB AKTIF", 12, 12, 192, 20, FONT_14, C_CYAN);
     MakeLabel(card, "1. Sambungkan HP ke Wi-Fi:", 12, 36, 192, 16, FONT_10, C_MUTED);
-    MakeLabel(card, ap_name.c_str(), 12, 52, 192, 18, FONT_12, lv_color_hex(0xFDE047));
+    MakeLabel(card, ap_name.c_str(), 12, 52, 192, 18, FONT_12, C_AMBER);
     MakeLabel(card, "2. Buka browser HP ke URL:", 12, 74, 192, 16, FONT_10, C_MUTED);
-    MakeLabel(card, "http://192.168.4.1", 12, 90, 192, 18, FONT_12, lv_color_hex(0x22C55E));
+    MakeLabel(card, "http://192.168.4.1", 12, 90, 192, 18, FONT_12, C_MINT);
     MakeLabel(card, "Tip: Matikan Data Seluler HP agar koneksi tidak keluar sendiri.", 12, 114, 192,
-              34, FONT_10, lv_color_hex(0x94A3B8));
+              34, FONT_10, C_MUTED);
 
     MakeButton(
-        card, "TUTUP", 12, 162, 192, 34, lv_color_hex(0x2563EB), lv_color_hex(0x3B82F6),
-        lv_color_white(), FONT_12,
+        card, "TUTUP", 12, 162, 192, 34, C_CYAN, C_BORDER,
+        (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG, FONT_12,
         [](lv_event_t* e) {
             lv_obj_t* m = (lv_obj_t*)lv_event_get_user_data(e);
             if (m)
@@ -294,17 +295,19 @@ void NovaDisplay::CloseBluetoothModal() {
 }
 
 void NovaDisplay::OnBleConnectionChanged(bool connected) {
-    if (top_bluetooth_icon_) {
+    lvgl_port_lock(0);
+    if (top_bluetooth_icon_ && lv_obj_is_valid(top_bluetooth_icon_)) {
         lv_label_set_text(top_bluetooth_icon_, MATERIAL_SYMBOLS_BLUETOOTH);
         lv_obj_set_style_text_color(
             top_bluetooth_icon_,
-            connected ? lv_color_hex(0x22C55E) : lv_color_hex(header_icon_color_), LV_PART_MAIN);
+            connected ? lv_color_hex(0x22C55E) : lv_color_hex(GetEffectiveHeaderIconColor()), LV_PART_MAIN);
         lv_obj_set_style_text_opa(top_bluetooth_icon_, LV_OPA_COVER, LV_PART_MAIN);
     }
-    if (bt_modal_) {
+    if (bt_modal_ && lv_obj_is_valid(bt_modal_)) {
         bt_was_connected_ = connected;
         UpdateBluetoothModal(connected);
     }
+    lvgl_port_unlock();
 }
 
 void NovaDisplay::UpdateBluetoothModal(bool ble_conn) {
@@ -378,7 +381,7 @@ void NovaDisplay::ShowBluetoothModal() {
     bt_modal_ = lv_obj_create(root);
     lv_obj_set_size(bt_modal_, width_, height_);
     lv_obj_clear_flag(bt_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(bt_modal_, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bt_modal_, C_DARK, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(bt_modal_, LV_OPA_80, LV_PART_MAIN);
     lv_obj_set_style_border_width(bt_modal_, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(bt_modal_, 0, LV_PART_MAIN);
@@ -400,8 +403,8 @@ void NovaDisplay::ShowBluetoothModal() {
     int card_w = is_land ? 300 : 224;
     int card_h = is_land ? 216 : 286;
 
-    lv_obj_t* card = MakePanel(bt_modal_, 0, 0, card_w, card_h, lv_color_hex(0x18181B),
-                               lv_color_hex(0x38BDF8), 12);
+    lv_obj_t* card = MakePanel(bt_modal_, 0, 0, card_w, card_h, C_PANEL,
+                               C_CYAN, 12);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
 
     // Header Icon
@@ -410,13 +413,13 @@ void NovaDisplay::ShowBluetoothModal() {
     lv_obj_set_style_text_font(bt_h_icon_, FONT_ICON, LV_PART_MAIN);
     lv_label_set_text(bt_h_icon_, MATERIAL_SYMBOLS_BLUETOOTH);
     lv_obj_set_style_text_color(
-        bt_h_icon_, ble_conn ? lv_color_hex(0x22C55E) : lv_color_hex(0x38BDF8), LV_PART_MAIN);
+        bt_h_icon_, ble_conn ? lv_color_hex(0x22C55E) : C_CYAN, LV_PART_MAIN);
     lv_obj_set_pos(bt_h_icon_, 10, 8);
 
     lv_obj_t* h_title = lv_label_create(card);
     lv_obj_clear_flag(h_title, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_text_font(h_title, FONT_12, LV_PART_MAIN);
-    lv_obj_set_style_text_color(h_title, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_text_color(h_title, C_TEXT, LV_PART_MAIN);
     lv_label_set_text(h_title, "PAIRING APP CHRONOS");
     lv_obj_set_pos(h_title, 30, 8);
 
@@ -424,7 +427,7 @@ void NovaDisplay::ShowBluetoothModal() {
     lv_obj_t* close_btn = lv_btn_create(card);
     lv_obj_set_size(close_btn, 36, 30);
     lv_obj_set_pos(close_btn, card_w - 42, 4);
-    StyleButton(close_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+    StyleButton(close_btn, C_PANEL_2, C_BORDER, 6);
     lv_obj_set_ext_click_area(close_btn, 10);
     lv_obj_t* close_lbl = lv_label_create(close_btn);
     lv_obj_clear_flag(close_lbl, LV_OBJ_FLAG_CLICKABLE);

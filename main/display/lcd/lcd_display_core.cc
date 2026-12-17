@@ -75,8 +75,6 @@ void LcdDisplay::HideControlCenter() {
         cp_visible_ = false;
         lv_obj_add_flag(cp_backdrop_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(cp_drawer_, LV_OBJ_FLAG_HIDDEN);
-        if (cp_color_box_)
-            lv_obj_add_flag(cp_color_box_, LV_OBJ_FLAG_HIDDEN);
     }
 }
 

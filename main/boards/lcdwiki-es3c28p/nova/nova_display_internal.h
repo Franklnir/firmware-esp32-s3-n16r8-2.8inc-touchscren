@@ -30,6 +30,7 @@ bool qrcodegen_getModule(const uint8_t qrcode[], int x, int y);
 }
 
 #include "../nova_display.h"
+#include "../../../chronchi/assets/chronos_icons.h"
 
 #include <draw/lv_draw_private.h>
 #include <draw/lv_draw_label.h>
@@ -66,6 +67,7 @@ LV_FONT_DECLARE(lv_font_montserrat_10);
 LV_FONT_DECLARE(lv_font_montserrat_12);
 LV_FONT_DECLARE(lv_font_montserrat_14);
 LV_FONT_DECLARE(lv_font_montserrat_24);
+LV_FONT_DECLARE(lv_font_montserrat_48);
 LV_FONT_DECLARE(font_material_symbols_20_4);
 LV_FONT_DECLARE(font_material_symbols_30_4);
 

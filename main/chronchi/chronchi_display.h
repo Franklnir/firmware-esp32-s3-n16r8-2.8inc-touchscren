@@ -14,7 +14,7 @@ struct ChronchiMusic;
 
 class ChronchiDisplay {
 public:
-    enum ScreenState { HOME, NAVIGATION, NOTIFICATION, WEATHER, MUSIC, STATUS, ALERT, QR_PAIRING };
+    enum ScreenState { HOME, NAVIGATION, NOTIFICATION, WEATHER, MUSIC, STATUS, ALERT, QR_PAIRING, APP_GRID, SETTINGS };
     bool google_maps_active_ = false;
     uint32_t theme_color_ = 0x00E5FF;
     uint32_t current_layout_ = 0;
@@ -29,6 +29,10 @@ public:
 
     void init(int width, int height);
     void showHome();
+    void showAppGrid();
+    void showSettings();
+    void onAppGridAction(int action);
+    void onSettingsAction(int action);
     void showQrPairing();
     void setBleInfo(const char* name, const char* mac, const char* qr_data = nullptr);
     bool isBtConnected() const { return last_bt_connected_; }
@@ -84,6 +88,8 @@ private:
     void createMusicScreen();
     void createStatusScreen();
     void createAlertScreen();
+    void createAppGridScreen();
+    void createSettingsScreen();
     void createNavbar();
     void applyColorMode();
     void hideAllScreens();
@@ -105,6 +111,12 @@ private:
     lv_obj_t* home_time_label_ = nullptr;
     lv_obj_t* home_date_card_ = nullptr;
     lv_obj_t* home_date_label_ = nullptr;
+    lv_obj_t* home_hour_label_ = nullptr;
+    lv_obj_t* home_minute_label_ = nullptr;
+    lv_obj_t* home_day_label_ = nullptr;
+    lv_obj_t* home_ampm_label_ = nullptr;
+    lv_obj_t* home_weather_icon_ = nullptr;
+    lv_obj_t* home_weather_label_ = nullptr;
     lv_obj_t* home_bt_card_ = nullptr;
     lv_obj_t* home_bt_label_ = nullptr;
     lv_obj_t* home_batt_card_ = nullptr;
@@ -113,6 +125,17 @@ private:
     lv_obj_t* home_batt_bar_fill_ = nullptr;
     lv_obj_t* home_status_card_ = nullptr;
     lv_obj_t* home_status_label_ = nullptr;
+
+    // Chronos app grid
+    lv_obj_t* app_grid_screen_ = nullptr;
+    lv_obj_t* app_grid_container_ = nullptr;
+    lv_obj_t* app_grid_title_ = nullptr;
+
+    // Chronos settings
+    lv_obj_t* settings_screen_ = nullptr;
+    lv_obj_t* settings_list_ = nullptr;
+    lv_obj_t* settings_title_ = nullptr;
+    lv_obj_t* settings_24h_switch_ = nullptr;
 
     // Nav screen
     lv_obj_t* nav_screen_ = nullptr;

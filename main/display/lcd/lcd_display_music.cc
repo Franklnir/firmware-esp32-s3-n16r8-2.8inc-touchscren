@@ -30,12 +30,17 @@ void LcdDisplay::CreateMusicVisualizerUI() {
         lv_obj_set_height(music_container_, LV_SIZE_CONTENT);
         lv_obj_set_style_radius(music_container_, 10, 0);
 
-        lv_color_t card_bg = lvgl_theme->assistant_bubble_color();
+        const auto eff = GetEffectiveUiThemeColors(
+            lvgl_theme ? lv_color_to_int(lvgl_theme->background_color()) : 0x0B1220, 0x141F31,
+            lvgl_theme ? lv_color_to_int(lvgl_theme->border_color()) : 0x2B3B52, 0x63DDF2);
+        lv_color_t card_bg = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                 ? lvgl_theme->assistant_bubble_color()
+                                 : lv_color_hex(eff.assistant_bubble_color);
+        lv_color_t card_border = (eff.mode == UI_THEME_MODE_CUSTOM)
+                                     ? lvgl_theme->border_color()
+                                     : lv_color_hex(eff.border_color);
         lv_color_t text_col = GetContrastTextColor(card_bg);
-        lv_obj_set_style_bg_color(music_container_, card_bg, 0);
-        lv_obj_set_style_bg_opa(music_container_, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(music_container_, 1, 0);
-        lv_obj_set_style_border_color(music_container_, lvgl_theme->border_color(), 0);
+        StyleLcdCardSurface(music_container_, eff.mode, card_bg, card_border, 10, true);
         lv_obj_set_style_pad_left(music_container_, 10, 0);
         lv_obj_set_style_pad_right(music_container_, 10, 0);
         lv_obj_set_style_pad_top(music_container_, 8, 0);

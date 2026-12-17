@@ -12,6 +12,81 @@ lv_color_t C_RED = lv_color_hex(0xFF8195);
 lv_color_t C_TEXT = lv_color_hex(0xF1F5FA);
 lv_color_t C_MUTED = lv_color_hex(0x91A0B5);
 lv_color_t C_DARK = lv_color_hex(0x0D1728);
+
+static lv_color_t ContrastTextOn(lv_color_t bg) {
+    uint32_t c = lv_color_to_int(bg);
+    int r = (c >> 16) & 0xFF;
+    int g = (c >> 8) & 0xFF;
+    int b = c & 0xFF;
+    int lum = (r * 299 + g * 587 + b * 114) / 1000;
+    return (lum >= 145) ? lv_color_hex(0x0B1220) : lv_color_white();
+}
+
+static void StyleBarIconBtn(lv_obj_t* btn) {
+    lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(btn, C_PANEL_2, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(btn, 0, LV_PART_MAIN);
+    lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(btn, 6, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(btn, 0, LV_PART_MAIN);
+    lv_obj_set_style_outline_width(btn, 0, LV_PART_MAIN);
+    lv_obj_clear_flag(btn, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_ON_FOCUS));
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_SCROLL_CHAIN);
+}
+
+static void ApplySurfaceTheme(uint8_t mode, lv_obj_t* obj, int w, int h, int radius,
+                              bool has_border, bool interactive) {
+    if (mode == NovaDisplay::UI_THEME_EPAPER) {
+        int r = (radius > 0) ? 2 : 0;
+        lv_obj_set_style_radius(obj, r, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_STATE_DEFAULT);
+        lv_obj_set_style_border_width(obj, has_border ? 1 : 0, LV_PART_MAIN);
+        lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+        return;
+    }
+    if (mode == NovaDisplay::UI_THEME_NEOBRUTALISM) {
+        lv_obj_set_style_radius(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_STATE_DEFAULT);
+        bool card_sized = has_border && w >= 28 && h >= 16;
+        lv_obj_set_style_border_width(obj, card_sized ? 2 : (has_border ? 1 : 0), LV_PART_MAIN);
+        lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        if (card_sized) {
+            lv_obj_set_style_shadow_width(obj, 1, LV_PART_MAIN);
+            lv_obj_set_style_shadow_spread(obj, 0, LV_PART_MAIN);
+            lv_obj_set_style_shadow_ofs_x(obj, 3, LV_PART_MAIN);
+            lv_obj_set_style_shadow_ofs_y(obj, 3, LV_PART_MAIN);
+            lv_obj_set_style_shadow_color(obj, lv_color_black(), LV_PART_MAIN);
+            lv_obj_set_style_shadow_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+            if (interactive) {
+                lv_obj_set_style_shadow_ofs_x(obj, 1, LV_STATE_PRESSED);
+                lv_obj_set_style_shadow_ofs_y(obj, 1, LV_STATE_PRESSED);
+            }
+        } else {
+            lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+        }
+        return;
+    }
+    if (mode == NovaDisplay::UI_THEME_GLASS) {
+        int r = (radius > 0) ? (radius < 12 ? 12 : radius) : 0;
+        lv_obj_set_style_radius(obj, r, LV_PART_MAIN);
+        bool translucent = (w >= 20 && h >= 14);
+        lv_obj_set_style_bg_opa(obj,
+                                translucent ? (interactive ? LV_OPA_80 : LV_OPA_70) : LV_OPA_COVER,
+                                LV_STATE_DEFAULT);
+        lv_obj_set_style_border_width(obj, has_border ? 1 : 0, LV_PART_MAIN);
+        lv_obj_set_style_border_opa(obj, LV_OPA_50, LV_PART_MAIN);
+        lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+        return;
+    }
+    // UI_THEME_CUSTOM
+    lv_obj_set_style_radius(obj, radius, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(obj, has_border ? 1 : 0, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+}
 NovaDisplay::NovaDisplay(const NovaCallbacks& callbacks) : callbacks_(callbacks) {
     Settings disp("display", true);
     header_icon_color_ = (uint32_t)disp.GetInt("hdr_icon_clr", 0xFFFFFF);
@@ -24,12 +99,22 @@ NovaDisplay::NovaDisplay(const NovaCallbacks& callbacks) : callbacks_(callbacks)
     }
     muted_ = prefs.GetInt("mute", 0) != 0;
     use_24hour_ = prefs.GetInt("24hour", 1) != 0;
+    Settings chr_s("chronos", false);
+    int nova_to = prefs.GetInt("timeout_idx", -1);
+    timeout_idx_ =
+        (uint8_t)((nova_to >= 0 && nova_to <= 6) ? nova_to : chr_s.GetInt("timeout_idx", 6));
+    extreme_power_save_ = chr_s.GetInt("power", 0) != 0;
+    chronos_face_ = prefs.GetInt("face", 0);
+    chronos_accent_ = (uint32_t)prefs.GetInt("accent", 0x00E5FF);
     bat_style_ = (uint8_t)prefs.GetInt("bat_style", BAT_STYLE_ICON_PERCENT);
     if (bat_style_ > BAT_STYLE_PERCENT_ONLY)
         bat_style_ = BAT_STYLE_ICON_PERCENT;
     icon_color_mode_ = (uint8_t)prefs.GetInt("icon_mode", ICON_COLOR_MIXED);
     if (icon_color_mode_ > ICON_COLOR_THEME)
         icon_color_mode_ = ICON_COLOR_MIXED;
+    ui_theme_mode_ = (uint8_t)prefs.GetInt("ui_theme", UI_THEME_CUSTOM);
+    if (ui_theme_mode_ > UI_THEME_GLASS)
+        ui_theme_mode_ = UI_THEME_CUSTOM;
 
     Settings sys("system", true);
     language_idx_ = sys.GetInt("lang_idx", 0);
@@ -48,6 +133,9 @@ NovaDisplay::NovaDisplay(const NovaCallbacks& callbacks) : callbacks_(callbacks)
         ApplyBackground(synced_bg->id, false);
     }
     UpdateResolvedTextColor();
+    if (ui_theme_mode_ != UI_THEME_CUSTOM) {
+        ApplyUiThemeMode(ui_theme_mode_, false);
+    }
 
     if (callbacks_.get_volume) {
         saved_volume_ = callbacks_.get_volume();
@@ -55,23 +143,25 @@ NovaDisplay::NovaDisplay(const NovaCallbacks& callbacks) : callbacks_(callbacks)
             saved_volume_ = 75;
     }
 
-    nav_icon_buf_ = (uint8_t*)heap_caps_malloc(48 * 48 * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    nav_icon_buf_ = (uint8_t*)heap_caps_malloc(96 * 96 * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!nav_icon_buf_)
-        nav_icon_buf_ = (uint8_t*)malloc(48 * 48 * 2);
+        nav_icon_buf_ = (uint8_t*)malloc(96 * 96 * 2);
     if (nav_icon_buf_) {
-        memset(nav_icon_buf_, 0, 48 * 48 * 2);
+        memset(nav_icon_buf_, 0, 96 * 96 * 2);
         memset(&nav_icon_dsc_, 0, sizeof(nav_icon_dsc_));
         nav_icon_dsc_.header.magic = LV_IMAGE_HEADER_MAGIC;
-        nav_icon_dsc_.header.cf = LV_COLOR_FORMAT_RGB565;
-        nav_icon_dsc_.header.w = 48;
-        nav_icon_dsc_.header.h = 48;
-        nav_icon_dsc_.header.stride = 48 * 2;
-        nav_icon_dsc_.data_size = 48 * 48 * 2;
+        nav_icon_dsc_.header.cf = LV_COLOR_FORMAT_A8;
+        nav_icon_dsc_.header.w = 96;
+        nav_icon_dsc_.header.h = 96;
+        nav_icon_dsc_.header.stride = 96;
+        nav_icon_dsc_.data_size = 96 * 96;
         nav_icon_dsc_.data = nav_icon_buf_;
     }
 }
 
 void NovaDisplay::ApplyTheme(const std::string& theme_name, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     const auto* th = FindThemeByName(theme_name);
     if (!th)
         return;
@@ -119,6 +209,8 @@ void NovaDisplay::ApplyTheme(const std::string& theme_name, bool persist) {
 }
 
 void NovaDisplay::ApplyBackground(const std::string& bg_id, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     const auto* bg = FindBgById(bg_id);
     if (!bg)
         return;
@@ -145,6 +237,8 @@ void NovaDisplay::ApplyBackground(const std::string& bg_id, bool persist) {
 }
 
 void NovaDisplay::ApplyContrast(int contrast, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     contrast_level_ = contrast;
     if (persist) {
         SetCurrentContrastLevel(contrast);
@@ -160,6 +254,8 @@ void NovaDisplay::ApplyContrast(int contrast, bool persist) {
 int NovaDisplay::GetCurrentContrast() const { return contrast_level_; }
 
 void NovaDisplay::ApplySharpness(int sharpness, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     sharpness_level_ = sharpness;
     if (persist) {
         SetCurrentSharpnessLevel(sharpness);
@@ -170,6 +266,8 @@ void NovaDisplay::ApplySharpness(int sharpness, bool persist) {
 int NovaDisplay::GetCurrentSharpness() const { return sharpness_level_; }
 
 void NovaDisplay::ApplyTextWeight(int weight, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     text_weight_ = weight;
     if (persist) {
         SetCurrentTextWeightLevel(weight);
@@ -179,7 +277,13 @@ void NovaDisplay::ApplyTextWeight(int weight, bool persist) {
     }
 }
 
-int NovaDisplay::GetCurrentTextWeight() const { return text_weight_; }
+int NovaDisplay::GetCurrentTextWeight() const {
+    if (ui_theme_mode_ == UI_THEME_NEOBRUTALISM)
+        return 1;
+    if (ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_GLASS)
+        return 0;
+    return text_weight_;
+}
 
 static void TextWeightDrawTaskCb(lv_event_t* e) {
     lv_draw_task_t* t = (lv_draw_task_t*)lv_event_get_param(e);
@@ -253,6 +357,8 @@ std::string NovaDisplay::GetCurrentBackgroundId() const {
 }
 
 void NovaDisplay::UpdateResolvedTextColor() {
+    if (ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     uint32_t text_hex = 0xF1F5FA;
     uint32_t muted_hex = 0x91A0B5;
     ResolveEffectiveTextColor(lv_color_to_int(C_BG), text_hex, muted_hex);
@@ -260,7 +366,109 @@ void NovaDisplay::UpdateResolvedTextColor() {
     C_MUTED = lv_color_hex(muted_hex);
 }
 
+uint32_t NovaDisplay::GetEffectiveHeaderIconColor() const {
+    switch (ui_theme_mode_) {
+        case UI_THEME_EPAPER:
+            return 0x141414;
+        case UI_THEME_NEOBRUTALISM:
+            return 0x09090B;
+        case UI_THEME_GLASS:
+            return 0xE0F2FE;
+        default:
+            return header_icon_color_;
+    }
+}
+
+const char* NovaDisplay::GetUiThemeName(uint8_t mode) const {
+    switch (mode) {
+        case UI_THEME_EPAPER:
+            return "E-Paper";
+        case UI_THEME_NEOBRUTALISM:
+            return "NeoBrutalism";
+        case UI_THEME_GLASS:
+            return "Glassmorphism";
+        default:
+            return "Kustom";
+    }
+}
+
+void NovaDisplay::ApplyUiThemeMode(uint8_t mode, bool persist) {
+    if (mode > UI_THEME_GLASS)
+        mode = UI_THEME_CUSTOM;
+    ui_theme_mode_ = mode;
+    if (persist) {
+        Settings prefs("nova", true);
+        prefs.SetInt("ui_theme", (int)ui_theme_mode_);
+    }
+
+    if (ui_theme_mode_ == UI_THEME_EPAPER) {
+        // Tema 1: E-Paper (kertas koran krem hangat + tinta hitam tajam)
+        C_BG = lv_color_hex(0xF2EDE2);
+        C_PANEL = lv_color_hex(0xFAF7F0);
+        C_PANEL_2 = lv_color_hex(0xE4DDD0);
+        C_BORDER = lv_color_hex(0x1E1E1E);
+        C_CYAN = lv_color_hex(0x141414);
+        C_MINT = lv_color_hex(0x1F5132);
+        C_AMBER = lv_color_hex(0x7C4A03);
+        C_VIOLET = lv_color_hex(0x3B2F63);
+        C_RED = lv_color_hex(0x8B1E1E);
+        C_TEXT = lv_color_hex(0x141414);
+        C_MUTED = lv_color_hex(0x57534E);
+        C_DARK = lv_color_hex(0xE8E2D5);
+    } else if (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) {
+        // Tema 2: NeoBrutalism (kuning krem cerah, kartu putih, outline hitam 2px)
+        C_BG = lv_color_hex(0xFEF9C3);
+        C_PANEL = lv_color_hex(0xFFFFFF);
+        C_PANEL_2 = lv_color_hex(0xFDE047);
+        C_BORDER = lv_color_hex(0x000000);
+        C_CYAN = lv_color_hex(0xFF4D00);
+        C_MINT = lv_color_hex(0x059669);
+        C_AMBER = lv_color_hex(0xD97706);
+        C_VIOLET = lv_color_hex(0x7C3AED);
+        C_RED = lv_color_hex(0xDC2626);
+        C_TEXT = lv_color_hex(0x09090B);
+        C_MUTED = lv_color_hex(0x3F3F46);
+        C_DARK = lv_color_hex(0xFACC15);
+    } else if (ui_theme_mode_ == UI_THEME_GLASS) {
+        // Tema 3: Glassmorphism (aurora indigo gelap, panel kaca frost, garis es)
+        C_BG = lv_color_hex(0x0A1026);
+        C_PANEL = lv_color_hex(0x1B2B4B);
+        C_PANEL_2 = lv_color_hex(0x283E6B);
+        C_BORDER = lv_color_hex(0x7DD3FC);
+        C_CYAN = lv_color_hex(0x38BDF8);
+        C_MINT = lv_color_hex(0x34D399);
+        C_AMBER = lv_color_hex(0xFBBF24);
+        C_VIOLET = lv_color_hex(0xC084FC);
+        C_RED = lv_color_hex(0xFB7185);
+        C_TEXT = lv_color_hex(0xF8FAFC);
+        C_MUTED = lv_color_hex(0xBAE6FD);
+        C_DARK = lv_color_hex(0x13203E);
+    } else {
+        // Kustom: pulihkan warna semantik default & preferensi kustom tersimpan
+        C_MINT = lv_color_hex(0x7DE0B5);
+        C_AMBER = lv_color_hex(0xFFC477);
+        C_VIOLET = lv_color_hex(0xB8A4FF);
+        C_RED = lv_color_hex(0xFF8195);
+        const auto* synced = GetCurrentSyncedTheme();
+        if (synced) {
+            ApplyTheme(synced->theme_name, false);
+        }
+        const auto* synced_bg = GetCurrentSyncedBg();
+        if (synced_bg) {
+            ApplyBackground(synced_bg->id, false);
+        }
+        ui_theme_mode_ = UI_THEME_CUSTOM;
+        UpdateResolvedTextColor();
+    }
+
+    if (current_page_ != PAGE_SPLASH && width_ > 0) {
+        BuildCurrentPage();
+    }
+}
+
 void NovaDisplay::ApplyHeaderIconColor(uint32_t color_hex, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     if (header_icon_color_ == color_hex && !persist)
         return;
     header_icon_color_ = color_hex;
@@ -271,7 +479,7 @@ void NovaDisplay::ApplyHeaderIconColor(uint32_t color_hex, bool persist) {
             callbacks_.on_header_icon_color_changed(color_hex);
         }
     }
-    lv_color_t c = lv_color_hex(header_icon_color_);
+    lv_color_t c = lv_color_hex(GetEffectiveHeaderIconColor());
     if (top_back_icon_)
         lv_obj_set_style_text_color(top_back_icon_, c, LV_PART_MAIN);
     if (top_rot_icon_)
@@ -296,6 +504,8 @@ void NovaDisplay::ApplyHeaderIconColor(uint32_t color_hex, bool persist) {
 }
 
 void NovaDisplay::ApplyTextColor(const std::string& text_color_id, bool persist) {
+    if (persist && ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     const auto* tc = FindTextColorById(text_color_id);
     if (!tc)
         return;
@@ -317,6 +527,8 @@ std::string NovaDisplay::GetCurrentTextColorId() const {
 }
 
 void NovaDisplay::CycleTheme() {
+    if (ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     size_t count = 0;
     const auto* table = GetThemeSyncTable(&count);
     const auto* cur = GetCurrentSyncedTheme();
@@ -365,6 +577,7 @@ void NovaDisplay::PreviewNotifSound(int idx) {
         idx = 0;
     if (idx > 5)
         idx = 5;
+    StopOnlineAudioIfActive();
     if (callbacks_.play_sound) {
         callbacks_.play_sound(201 + idx);
     }
@@ -398,7 +611,7 @@ void NovaDisplay::Init(int width, int height) {
         ntp_started_ = true;
     }
 
-    ApplyBrightness(brightness_, false);
+    ApplyExtremePowerSave(extreme_power_save_, false);
 
     current_page_ = PAGE_HOME;
     BuildCurrentPage();
@@ -419,12 +632,9 @@ lv_obj_t* NovaDisplay::MakePanel(lv_obj_t* parent, int x, int y, int width, int 
     lv_obj_set_size(obj, width, height);
     lv_obj_clear_flag(obj, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
     lv_obj_set_style_bg_color(obj, fill, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(obj, radius, LV_PART_MAIN);
     lv_obj_set_style_border_color(obj, border, LV_PART_MAIN);
-    lv_obj_set_style_border_width(obj, (lv_color_to_int(border) == lv_color_to_int(fill)) ? 0 : 1,
-                                  LV_PART_MAIN);
-    lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+    bool has_border = (lv_color_to_int(border) != lv_color_to_int(fill));
+    ApplySurfaceTheme(ui_theme_mode_, obj, width, height, radius, has_border, false);
     lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
     return obj;
 }
@@ -452,13 +662,12 @@ lv_obj_t* NovaDisplay::MakeCenteredLabel(lv_obj_t* parent, const char* text, int
 
 void NovaDisplay::StyleButton(lv_obj_t* button, lv_color_t fill, lv_color_t border, int radius) {
     lv_obj_set_style_bg_color(button, fill, LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_DEFAULT);
     lv_obj_set_style_bg_color(button, C_PANEL_2, LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_style_border_color(button, border, LV_PART_MAIN);
-    lv_obj_set_style_border_width(button, 1, LV_PART_MAIN);
-    lv_obj_set_style_radius(button, radius, LV_PART_MAIN);
-    lv_obj_set_style_shadow_width(button, 0, LV_PART_MAIN);
+    int w = lv_obj_get_style_width(button, LV_PART_MAIN);
+    int h = lv_obj_get_style_height(button, LV_PART_MAIN);
+    ApplySurfaceTheme(ui_theme_mode_, button, w, h, radius, true, true);
     lv_obj_set_style_pad_all(button, 0, LV_PART_MAIN);
     lv_obj_set_style_outline_width(button, 0, LV_PART_MAIN);
     lv_obj_clear_flag(button,
@@ -469,32 +678,40 @@ void NovaDisplay::StyleButton(lv_obj_t* button, lv_color_t fill, lv_color_t bord
 void NovaDisplay::StyleKeyboard(lv_obj_t* kb) {
     if (!kb)
         return;
-    // Main container styling
-    lv_obj_set_style_bg_color(kb, lv_color_hex(0x18181B), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(kb, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(kb, lv_color_hex(0x27272A), LV_PART_MAIN);
-    lv_obj_set_style_radius(kb, 8, LV_PART_MAIN);
+    int kb_r = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
+               : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
+                                                         : 8;
+    int key_r = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
+                : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
+                                                          : 4;
+    // Main container styling (follows active theme)
+    lv_obj_set_style_bg_color(kb, C_DARK, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(kb, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER,
+                            LV_PART_MAIN);
+    lv_obj_set_style_border_width(kb, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1,
+                                  LV_PART_MAIN);
+    lv_obj_set_style_border_color(kb, C_BORDER, LV_PART_MAIN);
+    lv_obj_set_style_radius(kb, kb_r, LV_PART_MAIN);
     lv_obj_set_style_pad_all(kb, 2, LV_PART_MAIN);
     lv_obj_set_style_pad_row(kb, 2, LV_PART_MAIN);
     lv_obj_set_style_pad_column(kb, 2, LV_PART_MAIN);
 
     // Key button items (LV_PART_ITEMS)
-    lv_obj_set_style_bg_color(kb, lv_color_hex(0x27272A), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C_PANEL, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
     lv_obj_set_style_border_width(kb, 1, LV_PART_ITEMS);
-    lv_obj_set_style_border_color(kb, lv_color_hex(0x3F3F46), LV_PART_ITEMS);
-    lv_obj_set_style_radius(kb, 4, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(kb, lv_color_white(), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(kb, C_BORDER, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, key_r, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, C_TEXT, LV_PART_ITEMS);
     lv_obj_set_style_text_font(kb, FONT_12, LV_PART_ITEMS);
     lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
 
-    // Pressed state (Vibrant Blue accent feedback)
+    // Pressed state (Active Theme Accent)
     lv_style_selector_t sel_pressed =
         (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_PRESSED;
-    lv_obj_set_style_bg_color(kb, lv_color_hex(0x2563EB), sel_pressed);
-    lv_obj_set_style_border_color(kb, lv_color_hex(0x60A5FA), sel_pressed);
-    lv_obj_set_style_text_color(kb, lv_color_white(), sel_pressed);
+    lv_obj_set_style_bg_color(kb, C_CYAN, sel_pressed);
+    lv_obj_set_style_border_color(kb, C_BORDER, sel_pressed);
+    lv_obj_set_style_text_color(kb, ContrastTextOn(C_CYAN), sel_pressed);
 }
 
 lv_obj_t* NovaDisplay::MakeButton(lv_obj_t* parent, const char* text, int x, int y, int width,
@@ -546,6 +763,81 @@ lv_obj_t* NovaDisplay::MakeIcon(lv_obj_t* parent, IconKind kind, int x, int y, l
     lv_obj_set_size(root, size, size);
     lv_obj_clear_flag(root, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
     ClearDecoration(root);
+
+    // Chronos official icons. The container keeps its Nova position/size, so the
+    // existing Nova layout is unchanged; only the icon artwork differs.
+    const lv_image_dsc_t* chronos_png = nullptr;
+    switch (kind) {
+        case ICON_AI:
+        case ICON_MIC:
+            chronos_png = &chronos_img_assistant;
+            break;
+        case ICON_AUDIO:
+            chronos_png = &chronos_img_volume;
+            break;
+        case ICON_MUSIC:
+            chronos_png = &chronos_img_music;
+            break;
+        case ICON_FILES:
+            chronos_png = &chronos_img_file_manager;
+            break;
+        case ICON_CHIP:
+            chronos_png = &chronos_img_info;
+            break;
+        case ICON_CHRONOS:
+            chronos_png = &chronos_img_watchface;
+            break;
+        case ICON_BRIGHTNESS:
+            chronos_png = &chronos_img_brightness;
+            break;
+        case ICON_SETTINGS:
+            chronos_png = &chronos_img_settings;
+            break;
+        case ICON_GAME:
+            chronos_png = &chronos_img_game;
+            break;
+        case ICON_BATTERY:
+            chronos_png = &chronos_img_status;
+            break;
+        case ICON_PHONE:
+            chronos_png = &chronos_img_search;
+            break;
+        case ICON_CHAT:
+            chronos_png = &chronos_img_notifications;
+            break;
+        case ICON_WEATHER:
+            chronos_png = &chronos_img_weather_app;
+            break;
+        case ICON_CALENDAR:
+            chronos_png = &chronos_img_calendar;
+            break;
+        case ICON_TIMER:
+            chronos_png = &chronos_img_timer;
+            break;
+        case ICON_GYRO:
+            chronos_png = &chronos_img_gyro;
+            break;
+        case ICON_INFO:
+            chronos_png = &chronos_img_info;
+            break;
+        case ICON_WATCHFACE:
+            chronos_png = &chronos_img_watchface;
+            break;
+        case ICON_NAV_ARROW:
+        case ICON_NAV:
+            chronos_png = &chronos_img_arrow;
+            break;
+        default:
+            break;
+    }
+    if (chronos_png && ui_theme_mode_ != UI_THEME_EPAPER) {
+        lv_obj_t* img = lv_image_create(root);
+        lv_image_set_src(img, chronos_png);
+        lv_obj_set_size(img, size, size);
+        lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
+        lv_obj_center(img);
+        return root;
+    }
 
     lv_obj_t* lbl = lv_label_create(root);
     lv_obj_set_style_text_font(lbl, FONT_ICON, LV_PART_MAIN);
@@ -623,6 +915,23 @@ lv_obj_t* NovaDisplay::MakeIcon(lv_obj_t* parent, IconKind kind, int x, int y, l
         case ICON_PHONE:
             sym = MATERIAL_SYMBOLS_PHONE;
             break;
+        case ICON_CALENDAR:
+        case ICON_TIMER:
+            sym = MATERIAL_SYMBOLS_SCHEDULE;
+            break;
+        case ICON_GYRO:
+            sym = MATERIAL_SYMBOLS_SETTINGS;
+            break;
+        case ICON_NAV_ARROW:
+            sym = MATERIAL_SYMBOLS_NAVIGATION;
+            break;
+        case ICON_MUSIC:
+            sym = MATERIAL_SYMBOLS_MUSIC_NOTE;
+            break;
+        case ICON_INFO:
+        case ICON_WATCHFACE:
+            sym = MATERIAL_SYMBOLS_SETTINGS;
+            break;
     }
     lv_label_set_text(lbl, sym);
     return root;
@@ -677,24 +986,29 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
     lv_obj_set_size(bar, width_, 36);
     lv_obj_add_flag(bar, LV_OBJ_FLAG_FLOATING);
     lv_obj_clear_flag(bar, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-    lv_obj_set_style_bg_color(bar, C_BG, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar, C_DARK, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_80 : LV_OPA_COVER,
+                            LV_PART_MAIN);
     lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_BOTTOM, LV_PART_MAIN);
     lv_obj_set_style_border_color(bar, C_BORDER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(bar, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(bar, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1,
+                                  LV_PART_MAIN);
+    lv_obj_set_style_border_opa(bar, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_50 : LV_OPA_COVER,
+                                LV_PART_MAIN);
     lv_obj_set_style_radius(bar, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(bar, 0, LV_PART_MAIN);
 
-    lv_color_t icon_clr = lv_color_hex(header_icon_color_);
+    lv_color_t icon_clr = lv_color_hex(GetEffectiveHeaderIconColor());
 
     int title_x = 8;
     int title_w = 110;
 
     if (show_back) {
         lv_obj_t* back_btn = lv_btn_create(bar);
-        lv_obj_set_pos(back_btn, 6, 6);
-        lv_obj_set_size(back_btn, 24, 24);
+        lv_obj_set_pos(back_btn, 4, 7);
+        lv_obj_set_size(back_btn, 22, 22);
         StyleButton(back_btn, C_PANEL, C_BORDER, 6);
+        lv_obj_set_style_shadow_width(back_btn, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(back_btn, 0, LV_PART_MAIN);
         lv_obj_set_ext_click_area(back_btn, 8);
         top_back_icon_ = lv_label_create(back_btn);
@@ -705,13 +1019,11 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
         lv_obj_center(top_back_icon_);
         lv_obj_add_event_cb(back_btn, OnBackClicked, LV_EVENT_CLICKED, this);
 
-        // Screen Rotation Button on subpages too (pos x = 6 + 24 + 5 = 35)
+        // Screen Rotation Button on subpages too (pos x = 4 + 22 + 4 = 30)
         lv_obj_t* rot_btn = lv_btn_create(bar);
-        lv_obj_set_pos(rot_btn, 35, 6);
-        lv_obj_set_size(rot_btn, 24, 24);
-        StyleButton(rot_btn, C_BG, C_BG, 6);
-        lv_obj_set_style_border_width(rot_btn, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(rot_btn, 0, LV_PART_MAIN);
+        lv_obj_set_pos(rot_btn, 30, 7);
+        lv_obj_set_size(rot_btn, 22, 22);
+        StyleBarIconBtn(rot_btn);
         lv_obj_set_ext_click_area(rot_btn, 8);
         top_rot_icon_ = lv_label_create(rot_btn);
         lv_obj_clear_flag(top_rot_icon_, LV_OBJ_FLAG_CLICKABLE);
@@ -727,16 +1039,14 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
             },
             LV_EVENT_CLICKED, nullptr);
 
-        title_x = 65;
-        title_w = 70;
+        title_x = 60;
+        title_w = 74;
     } else {
         // Screen Rotation Button (Rotates display by 90 degrees)
         lv_obj_t* rot_btn = lv_btn_create(bar);
-        lv_obj_set_pos(rot_btn, 6, 6);
-        lv_obj_set_size(rot_btn, 24, 24);
-        StyleButton(rot_btn, C_BG, C_BG, 6);
-        lv_obj_set_style_border_width(rot_btn, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(rot_btn, 0, LV_PART_MAIN);
+        lv_obj_set_pos(rot_btn, 4, 7);
+        lv_obj_set_size(rot_btn, 22, 22);
+        StyleBarIconBtn(rot_btn);
         lv_obj_set_ext_click_area(rot_btn, 8);
         top_rot_icon_ = lv_label_create(rot_btn);
         lv_obj_clear_flag(top_rot_icon_, LV_OBJ_FLAG_CLICKABLE);
@@ -752,13 +1062,11 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
             },
             LV_EVENT_CLICKED, nullptr);
 
-        // XiaoZhi Quick Brightness Button (pos x = 35, size 26x24, ext_click 8)
+        // XiaoZhi Quick Brightness Button (pos x = 30, size 22x22, ext_click 8)
         lv_obj_t* br_btn = lv_btn_create(bar);
-        lv_obj_set_pos(br_btn, 35, 6);
-        lv_obj_set_size(br_btn, 26, 24);
-        StyleButton(br_btn, C_BG, C_BG, 6);
-        lv_obj_set_style_border_width(br_btn, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(br_btn, 0, LV_PART_MAIN);
+        lv_obj_set_pos(br_btn, 30, 7);
+        lv_obj_set_size(br_btn, 22, 22);
+        StyleBarIconBtn(br_btn);
         lv_obj_set_ext_click_area(br_btn, 8);
         top_br_icon_ = lv_label_create(br_btn);
         lv_obj_clear_flag(top_br_icon_, LV_OBJ_FLAG_CLICKABLE);
@@ -781,45 +1089,43 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) == LV_EVENT_LONG_PRESSED) {
                     auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                    if (self)
+                    if (self && self->GetUiThemeMode() == UI_THEME_CUSTOM)
                         self->ShowHeaderColorModal();
                 }
             },
             LV_EVENT_LONG_PRESSED, this);
 
-        title_x = 65;
+        title_x = 60;
         title_w = 52;
     }
 
     // Dynamic right status bar layout based on bat_style_
-    int bat_w = 52;
+    int bat_w = 48;
     if (bat_style_ == BAT_STYLE_ICON_ONLY) {
-        bat_w = 24;
+        bat_w = 22;
     } else if (bat_style_ == BAT_STYLE_PERCENT_ONLY) {
-        bat_w = 38;
+        bat_w = 34;
     }
-    const int gap = 5;
-    int bat_x = width_ - 6 - bat_w;
-    int wifi_w = 24;
+    const int gap = 2;
+    int bat_x = width_ - 4 - bat_w;
+    int wifi_w = 22;
     int wifi_x = bat_x - gap - wifi_w;
-    int vol_w = 24;
+    int vol_w = 22;
     int vol_x = wifi_x - gap - vol_w;
-    int bt_w = 24;
+    int bt_w = 22;
     int bt_x = vol_x - gap - bt_w;
 
     if (current_page_ == PAGE_HOME) {
         // Homescreen: omits title text so status bar icons have clean, luxurious spacing without
         // overlap
-        int notif_w = 24;
+        int notif_w = 22;
         int notif_x = bt_x - gap - notif_w;
 
         int notif_cnt = callbacks_.get_ble_notif_count ? callbacks_.get_ble_notif_count() : 0;
         top_notif_btn_ = lv_btn_create(bar);
-        lv_obj_set_pos(top_notif_btn_, notif_x, 6);
-        lv_obj_set_size(top_notif_btn_, notif_w, 24);
-        StyleButton(top_notif_btn_, C_BG, C_BG, 6);
-        lv_obj_set_style_border_width(top_notif_btn_, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(top_notif_btn_, 0, LV_PART_MAIN);
+        lv_obj_set_pos(top_notif_btn_, notif_x, 7);
+        lv_obj_set_size(top_notif_btn_, notif_w, 22);
+        StyleBarIconBtn(top_notif_btn_);
 
         top_notif_icon_ = lv_label_create(top_notif_btn_);
         lv_obj_clear_flag(top_notif_icon_, LV_OBJ_FLAG_CLICKABLE);
@@ -872,11 +1178,9 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
         callbacks_.get_ble_status(ble_connected, ble_name, ble_mac);
     }
     lv_obj_t* bt_btn = lv_btn_create(bar);
-    lv_obj_set_pos(bt_btn, bt_x, 6);
-    lv_obj_set_size(bt_btn, bt_w, 24);
-    StyleButton(bt_btn, C_BG, C_BG, 6);
-    lv_obj_set_style_border_width(bt_btn, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(bt_btn, 0, LV_PART_MAIN);
+    lv_obj_set_pos(bt_btn, bt_x, 7);
+    lv_obj_set_size(bt_btn, bt_w, 22);
+    StyleBarIconBtn(bt_btn);
     top_bluetooth_icon_ = lv_label_create(bt_btn);
     lv_obj_clear_flag(top_bluetooth_icon_, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_text(top_bluetooth_icon_, MATERIAL_SYMBOLS_BLUETOOTH);
@@ -898,11 +1202,9 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
 
     // 2. Volume / Speaker (Tap -> PAGE_AUDIO)
     lv_obj_t* vol_btn = lv_btn_create(bar);
-    lv_obj_set_pos(vol_btn, vol_x, 6);
-    lv_obj_set_size(vol_btn, vol_w, 24);
-    StyleButton(vol_btn, C_BG, C_BG, 6);
-    lv_obj_set_style_border_width(vol_btn, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(vol_btn, 0, LV_PART_MAIN);
+    lv_obj_set_pos(vol_btn, vol_x, 7);
+    lv_obj_set_size(vol_btn, vol_w, 22);
+    StyleBarIconBtn(vol_btn);
     top_mute_icon_ = lv_label_create(vol_btn);
     lv_obj_clear_flag(top_mute_icon_, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_text(top_mute_icon_,
@@ -920,11 +1222,9 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
         (sta_netif && esp_netif_get_ip_info(sta_netif, &ip_info) == ESP_OK && ip_info.ip.addr != 0);
 
     lv_obj_t* wifi_btn = lv_btn_create(bar);
-    lv_obj_set_pos(wifi_btn, wifi_x, 6);
-    lv_obj_set_size(wifi_btn, wifi_w, 24);
-    StyleButton(wifi_btn, C_BG, C_BG, 6);
-    lv_obj_set_style_border_width(wifi_btn, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(wifi_btn, 0, LV_PART_MAIN);
+    lv_obj_set_pos(wifi_btn, wifi_x, 7);
+    lv_obj_set_size(wifi_btn, wifi_w, 22);
+    StyleBarIconBtn(wifi_btn);
     top_wifi_icon_ = lv_label_create(wifi_btn);
     lv_obj_clear_flag(top_wifi_icon_, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_text(top_wifi_icon_,
@@ -942,11 +1242,9 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
         callbacks_.get_battery(bat_lvl, bat_chg, bat_mv, bat_raw);
 
     lv_obj_t* bat_btn = lv_btn_create(bar);
-    lv_obj_set_pos(bat_btn, bat_x, 6);
-    lv_obj_set_size(bat_btn, bat_w, 24);
-    StyleButton(bat_btn, C_BG, C_BG, 6);
-    lv_obj_set_style_border_width(bat_btn, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(bat_btn, 0, LV_PART_MAIN);
+    lv_obj_set_pos(bat_btn, bat_x, 7);
+    lv_obj_set_size(bat_btn, bat_w, 22);
+    StyleBarIconBtn(bat_btn);
 
     top_battery_icon_ = lv_label_create(bat_btn);
     lv_obj_clear_flag(top_battery_icon_, LV_OBJ_FLAG_CLICKABLE);
@@ -970,8 +1268,8 @@ void NovaDisplay::MakeHeader(lv_obj_t* root, const char* title, bool show_back) 
         lv_obj_add_flag(top_battery_icon_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_center(top_battery_label_);
     } else {  // BAT_STYLE_ICON_PERCENT
-        lv_obj_set_pos(top_battery_icon_, 2, 2);
-        lv_obj_set_pos(top_battery_label_, 22, 3);
+        lv_obj_align(top_battery_icon_, LV_ALIGN_LEFT_MID, 1, 0);
+        lv_obj_align(top_battery_label_, LV_ALIGN_LEFT_MID, 20, 0);
     }
 
     lv_obj_set_user_data(bat_btn, (void*)(intptr_t)PAGE_BATTERY);
@@ -985,10 +1283,14 @@ void NovaDisplay::MakeBottomNav(lv_obj_t* root, Page active) {
     lv_obj_add_flag(bar, LV_OBJ_FLAG_FLOATING);
     lv_obj_clear_flag(bar, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
     lv_obj_set_style_bg_color(bar, C_DARK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_80 : LV_OPA_COVER,
+                            LV_PART_MAIN);
     lv_obj_set_style_border_color(bar, C_BORDER, LV_PART_MAIN);
     lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_TOP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(bar, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(bar, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1,
+                                  LV_PART_MAIN);
+    lv_obj_set_style_border_opa(bar, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_50 : LV_OPA_COVER,
+                                LV_PART_MAIN);
     lv_obj_set_style_radius(bar, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(bar, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_left(bar, 6, LV_PART_MAIN);
@@ -998,16 +1300,22 @@ void NovaDisplay::MakeBottomNav(lv_obj_t* root, Page active) {
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
 
+    lv_color_t nav_idle =
+        (ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_TEXT
+                                                                                       : C_MUTED;
+    lv_color_t nav_active = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_CYAN
+                            : (ui_theme_mode_ == UI_THEME_EPAPER)     ? C_TEXT
+                                                                      : C_CYAN;
+
     // 1. Smartphone Back Button (◀)
     lv_obj_t* back_btn = lv_btn_create(bar);
     lv_obj_set_height(back_btn, 26);
     lv_obj_set_flex_grow(back_btn, 1);
-    StyleButton(back_btn, C_DARK, C_DARK, 6);
-    lv_obj_set_style_border_width(back_btn, 0, LV_PART_MAIN);
+    StyleBarIconBtn(back_btn);
     lv_obj_t* back_lbl = lv_label_create(back_btn);
     lv_label_set_text(back_lbl, MATERIAL_SYMBOLS_ARROW_BACK);
     lv_obj_set_style_text_font(back_lbl, FONT_ICON, LV_PART_MAIN);
-    lv_obj_set_style_text_color(back_lbl, C_MUTED, LV_PART_MAIN);
+    lv_obj_set_style_text_color(back_lbl, nav_idle, LV_PART_MAIN);
     lv_obj_center(back_lbl);
     lv_obj_add_event_cb(back_btn, OnBackClicked, LV_EVENT_CLICKED, this);
 
@@ -1015,12 +1323,12 @@ void NovaDisplay::MakeBottomNav(lv_obj_t* root, Page active) {
     lv_obj_t* home_btn = lv_btn_create(bar);
     lv_obj_set_height(home_btn, 26);
     lv_obj_set_flex_grow(home_btn, 1);
-    StyleButton(home_btn, C_DARK, C_DARK, 6);
-    lv_obj_set_style_border_width(home_btn, 0, LV_PART_MAIN);
+    StyleBarIconBtn(home_btn);
     lv_obj_t* home_lbl = lv_label_create(home_btn);
     lv_label_set_text(home_lbl, MATERIAL_SYMBOLS_HOME);
     lv_obj_set_style_text_font(home_lbl, FONT_ICON, LV_PART_MAIN);
-    lv_obj_set_style_text_color(home_lbl, (active == PAGE_HOME) ? C_CYAN : C_TEXT, LV_PART_MAIN);
+    lv_obj_set_style_text_color(home_lbl, (active == PAGE_HOME) ? nav_active : C_TEXT,
+                                LV_PART_MAIN);
     lv_obj_center(home_lbl);
     lv_obj_add_event_cb(home_btn, OnHomeClicked, LV_EVENT_CLICKED, this);
 
@@ -1028,9 +1336,9 @@ void NovaDisplay::MakeBottomNav(lv_obj_t* root, Page active) {
     lv_obj_t* recent_btn = lv_btn_create(bar);
     lv_obj_set_height(recent_btn, 26);
     lv_obj_set_flex_grow(recent_btn, 1);
-    StyleButton(recent_btn, C_DARK, C_DARK, 6);
-    lv_obj_set_style_border_width(recent_btn, 0, LV_PART_MAIN);
-    lv_obj_t* sq_shape = IconShape(recent_btn, 0, 0, 14, 14, C_MUTED, 3, true, 2);
+    StyleBarIconBtn(recent_btn);
+    lv_obj_t* sq_shape = IconShape(recent_btn, 0, 0, 14, 14, nav_idle,
+                                   (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 3, true, 2);
     lv_obj_center(sq_shape);
     lv_obj_add_event_cb(recent_btn, OnRecentAppsClicked, LV_EVENT_CLICKED, this);
 }
@@ -1045,6 +1353,8 @@ void NovaDisplay::CloseRecentAppsModal() {
 void NovaDisplay::CloseAllModals() {
     DismissOtpHighlight();
     DismissNotificationBanner();
+    CloseCloudExitConfirm();
+    DismissCloudPlayerToast();
     if (wifi_modal_) {
         lv_obj_del(wifi_modal_);
         wifi_modal_ = nullptr;
@@ -1082,7 +1392,7 @@ void NovaDisplay::ShowRecentAppsModal() {
     lv_obj_set_pos(recent_apps_modal_, 0, 0);
     lv_obj_set_size(recent_apps_modal_, width_, height_);
     lv_obj_clear_flag(recent_apps_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(recent_apps_modal_, lv_color_hex(0x020617), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(recent_apps_modal_, C_DARK, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(recent_apps_modal_, LV_OPA_80, LV_PART_MAIN);
     lv_obj_set_style_border_width(recent_apps_modal_, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(recent_apps_modal_, 0, LV_PART_MAIN);
@@ -1095,10 +1405,8 @@ void NovaDisplay::ShowRecentAppsModal() {
     lv_obj_set_size(card, card_w, card_h);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_bg_color(card, C_PANEL, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_color(card, C_BORDER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(card, 2, LV_PART_MAIN);
-    lv_obj_set_style_radius(card, 14, LV_PART_MAIN);
+    ApplySurfaceTheme(ui_theme_mode_, card, card_w, card_h, 14, true, false);
     lv_obj_set_style_pad_all(card, 6, LV_PART_MAIN);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -1295,6 +1603,18 @@ lv_obj_t* NovaDisplay::NewRoot() {
         sketch_buf_ = nullptr;
         sketch_canvas_ = nullptr;
     }
+    if (cloud_playlist_timer_) {
+        lv_timer_del(cloud_playlist_timer_);
+        cloud_playlist_timer_ = nullptr;
+    }
+    if (radio_playlist_timer_) {
+        lv_timer_del(radio_playlist_timer_);
+        radio_playlist_timer_ = nullptr;
+    }
+    if (cloud_player_timer_) {
+        lv_timer_del(cloud_player_timer_);
+        cloud_player_timer_ = nullptr;
+    }
     CloseAllModals();
 
     top_back_icon_ = nullptr;
@@ -1310,7 +1630,7 @@ lv_obj_t* NovaDisplay::NewRoot() {
     top_battery_label_ = nullptr;
 
     piano_status_lbl_ = nullptr;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 5; ++i)
         piano_inst_btns_[i] = nullptr;
     for (int i = 0; i < 8; ++i)
         piano_white_keys_[i] = nullptr;
@@ -1328,19 +1648,90 @@ lv_obj_t* NovaDisplay::NewRoot() {
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(root, C_BG, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
+    if (ui_theme_mode_ == UI_THEME_GLASS) {
+        lv_obj_set_style_bg_grad_color(root, lv_color_hex(0x21124B), LV_PART_MAIN);
+        lv_obj_set_style_bg_grad_dir(root, LV_GRAD_DIR_VER, LV_PART_MAIN);
+        // Subtle ambient aurora orbs behind translucent frosted glass panels
+        lv_obj_t* orb1 = lv_obj_create(root);
+        lv_obj_set_pos(orb1, width_ - 95, 22);
+        lv_obj_set_size(orb1, 130, 130);
+        lv_obj_clear_flag(orb1, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+        lv_obj_set_style_bg_color(orb1, lv_color_hex(0x0EA5E9), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(orb1, LV_OPA_30, LV_PART_MAIN);
+        lv_obj_set_style_radius(orb1, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+        lv_obj_set_style_border_width(orb1, 0, LV_PART_MAIN);
+
+        lv_obj_t* orb2 = lv_obj_create(root);
+        lv_obj_set_pos(orb2, -30, height_ - 135);
+        lv_obj_set_size(orb2, 140, 140);
+        lv_obj_clear_flag(orb2, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+        lv_obj_set_style_bg_color(orb2, lv_color_hex(0xA855F7), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(orb2, LV_OPA_30, LV_PART_MAIN);
+        lv_obj_set_style_radius(orb2, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+        lv_obj_set_style_border_width(orb2, 0, LV_PART_MAIN);
+    } else {
+        lv_obj_set_style_bg_grad_dir(root, LV_GRAD_DIR_NONE, LV_PART_MAIN);
+    }
     lv_obj_set_style_border_width(root, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(root, 0, LV_PART_MAIN);
 
     clock_label_ = date_label_ = timer_label_ = nullptr;
     brightness_value_label_ = battery_raw_label_ = battery_percent_label_ = nullptr;
     battery_volt_label_ = battery_state_label_ = battery_card_icon_ = wifi_status_label_ = nullptr;
-    audio_volume_label_ = audio_volume_slider_ = nullptr;
+    audio_volume_label_ = audio_volume_slider_ = audio_eq_badge_lbl_ = nullptr;
+    audio_haptic_badge_lbl_ = audio_haptic_val_lbl_ = audio_haptic_slider_ = nullptr;
+    for (int i = 0; i < 6; ++i)
+        audio_eq_mode_btns_[i] = nullptr;
+    for (int i = 0; i < 5; ++i) {
+        audio_eq_sliders_[i] = nullptr;
+        audio_eq_val_lbls_[i] = nullptr;
+        audio_haptic_style_btns_[i] = nullptr;
+    }
+
+    // Page-specific labels/objects must never be touched after the old tree is
+    // cleaned. UpdateLiveLabels() runs every second and would otherwise write
+    // into freed LVGL objects.
+    chronos_hour_lbl_ = nullptr;
+    chronos_minute_lbl_ = nullptr;
+    chronos_ampm_lbl_ = nullptr;
+    chronos_day_lbl_ = nullptr;
+    chronos_date_lbl_ = nullptr;
+    chronos_weather_lbl_ = nullptr;
+    analog_hour_line_ = nullptr;
+    analog_min_line_ = nullptr;
+    analog_sec_line_ = nullptr;
+    region_time_preview_ = nullptr;
+    region_date_preview_ = nullptr;
+    region_ntp_status_ = nullptr;
+    music_title_lbl_ = nullptr;
+    music_artist_lbl_ = nullptr;
+    music_play_lbl_ = nullptr;
+    cloud_player_title_lbl_ = nullptr;
+    cloud_player_artist_lbl_ = nullptr;
+    cloud_player_play_lbl_ = nullptr;
+    cloud_player_time_lbl_ = nullptr;
+    cloud_player_remain_lbl_ = nullptr;
+    cloud_player_bitrate_lbl_ = nullptr;
+    for (int i = 0; i < 17; ++i) {
+        for (int j = 0; j < 12; ++j)
+            cloud_player_bars_[i][j] = nullptr;
+    }
+    nav_text_lbl_ = nullptr;
+    nav_dist_lbl_ = nullptr;
+    nav_dir_lbl_ = nullptr;
+    nav_icon_img_ = nullptr;
+    nav_remain_lbl_ = nullptr;
+    nav_dur_lbl_ = nullptr;
+    nav_eta_lbl_ = nullptr;
     return root;
 }
 
 void NovaDisplay::NavigateTo(Page next) {
     if (next == current_page_)
         return;
+    if (GuardCloudExit(2, next))
+        return;
+    StopCloudPlaybackIfLeaving(next);
     if (next == PAGE_DISPLAY && current_page_ != PAGE_DISPLAY) {
         display_scroll_y_ = 0;
         display_pal_scroll_x_ = 0;
@@ -1361,21 +1752,41 @@ void NovaDisplay::NavigateTo(Page next) {
         }
     }
     current_page_ = next;
+    if (callbacks_.on_streaming_page_changed) {
+        bool is_stream =
+            (next == PAGE_RADIO || next == PAGE_CLOUD_MUSIC || next == PAGE_CLOUD_PLAYER);
+        callbacks_.on_streaming_page_changed(is_stream);
+    }
     BuildCurrentPage();
 }
 
 void NovaDisplay::GoBack() {
-    if (history_depth_ > 0) {
-        current_page_ = page_history_[--history_depth_];
-    } else {
-        current_page_ = PAGE_HOME;
+    Page next = (history_depth_ > 0) ? page_history_[history_depth_ - 1] : PAGE_HOME;
+    if (GuardCloudExit(1, next))
+        return;
+    if (history_depth_ > 0)
+        --history_depth_;
+    StopCloudPlaybackIfLeaving(next);
+    current_page_ = next;
+    if (callbacks_.on_streaming_page_changed) {
+        bool is_stream =
+            (next == PAGE_RADIO || next == PAGE_CLOUD_MUSIC || next == PAGE_CLOUD_PLAYER);
+        callbacks_.on_streaming_page_changed(is_stream);
     }
     BuildCurrentPage();
 }
 
 void NovaDisplay::NavigateRoot(Page target) {
+    if (GuardCloudExit(3, target))
+        return;
+    StopCloudPlaybackIfLeaving(target);
     history_depth_ = 0;
     current_page_ = target;
+    if (callbacks_.on_streaming_page_changed) {
+        bool is_stream =
+            (target == PAGE_RADIO || target == PAGE_CLOUD_MUSIC || target == PAGE_CLOUD_PLAYER);
+        callbacks_.on_streaming_page_changed(is_stream);
+    }
     BuildCurrentPage();
 }
 

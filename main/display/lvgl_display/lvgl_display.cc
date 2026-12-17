@@ -14,6 +14,7 @@
 #include "lvgl_display.h"
 #include "lvgl_theme.h"
 #include "settings.h"
+#include "../theme_sync.h"
 
 #include <esp_netif.h>
 #include <esp_sntp.h>
@@ -204,7 +205,9 @@ void LvglDisplay::SetHeaderIconColor(uint32_t color_hex) {
     header_icon_color_ = color_hex;
     Settings disp_set("display", true);
     disp_set.SetInt("hdr_icon_clr", (int)color_hex);
-    lv_color_t clr = lv_color_hex(color_hex);
+    const auto eff_ui =
+        GetEffectiveUiThemeColors(0x0B1220, 0x141F31, 0x2B3B52, 0x63DDF2, header_icon_color_);
+    lv_color_t clr = lv_color_hex(eff_ui.header_icon_color);
     DisplayLockGuard lock(this);
     if (network_label_) lv_obj_set_style_text_color(network_label_, clr, 0);
     if (mute_label_) lv_obj_set_style_text_color(mute_label_, clr, 0);
@@ -219,7 +222,9 @@ void LvglDisplay::UpdateStatusBar(bool update_all) {
     auto& app = Application::GetInstance();
     auto& board = Board::GetInstance();
     auto codec = board.GetAudioCodec();
-    lv_color_t icon_clr = lv_color_hex(header_icon_color_);
+    const auto eff_ui =
+        GetEffectiveUiThemeColors(0x0B1220, 0x141F31, 0x2B3B52, 0x63DDF2, header_icon_color_);
+    lv_color_t icon_clr = lv_color_hex(eff_ui.header_icon_color);
 
     // 1. Bluetooth BLE status icon
     if (bluetooth_label_ != nullptr) {
@@ -354,15 +359,20 @@ void LvglDisplay::UpdateStatusBar(bool update_all) {
         int bat_style = prefs.GetInt("bat_style", 1); // 0: icon only, 1: icon + %, 2: % only
 
         bool is_light_bg = false;
-        auto theme = static_cast<LvglTheme*>(current_theme_);
-        if (theme != nullptr) {
-            uint32_t rgb = lv_color_to_int(theme->background_color());
-            uint8_t r = (rgb >> 16) & 0xFF;
-            uint8_t g = (rgb >> 8) & 0xFF;
-            uint8_t b = rgb & 0xFF;
-            int lum = (int)(0.299f * r + 0.587f * g + 0.114f * b);
-            if (lum > 140) {
-                is_light_bg = true;
+        if (eff_ui.mode != UI_THEME_MODE_CUSTOM) {
+            uint32_t rgb = eff_ui.bar_color;
+            int lum = (int)(0.299f * ((rgb >> 16) & 0xFF) + 0.587f * ((rgb >> 8) & 0xFF) +
+                            0.114f * (rgb & 0xFF));
+            is_light_bg = (lum > 140);
+        } else {
+            auto theme = static_cast<LvglTheme*>(current_theme_);
+            if (theme != nullptr) {
+                uint32_t rgb = lv_color_to_int(theme->background_color());
+                int lum = (int)(0.299f * ((rgb >> 16) & 0xFF) + 0.587f * ((rgb >> 8) & 0xFF) +
+                                0.114f * (rgb & 0xFF));
+                if (lum > 140) {
+                    is_light_bg = true;
+                }
             }
         }
 

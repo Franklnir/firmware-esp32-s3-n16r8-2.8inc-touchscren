@@ -5,36 +5,56 @@ void ChronchiDisplay::createHomeScreen() {
     home_screen_ = lv_obj_create(NULL);
     lv_obj_set_style_text_font(home_screen_, &lv_font_montserrat_14, 0);
     lv_obj_set_size(home_screen_, width_, height_);
+    lv_obj_set_style_bg_color(home_screen_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(home_screen_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(home_screen_, 0, 0);
     lv_obj_set_style_radius(home_screen_, 0, 0);
     lv_obj_set_style_pad_all(home_screen_, 0, 0);
     lv_obj_clear_flag(home_screen_, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Watchface Minimalis Chronos:
-    // Tampilan simple, bersih, elegan: Jam:Menit:Detik + Hari, Tanggal Bulan Tahun
-    home_time_card_ = create_card(home_screen_, 224, 136, 16);
-    lv_obj_align(home_time_card_, LV_ALIGN_CENTER, 0, -4);
+    // Chronos clock layout: day on top, split hour/minute, date on the right,
+    // weather at the bottom-left and AM/PM at the bottom-right.
+    home_day_label_ = lv_label_create(home_screen_);
+    lv_label_set_text(home_day_label_, "Sunday");
+    lv_obj_set_style_text_font(home_day_label_, &lv_font_montserrat_16, 0);
+    lv_obj_align(home_day_label_, LV_ALIGN_TOP_MID, 0, 44);
 
-    home_time_label_ = lv_label_create(home_time_card_);
-    lv_label_set_text(home_time_label_, "00:00:00");
-    lv_obj_set_style_text_font(home_time_label_, &lv_font_montserrat_24, 0);
-    lv_obj_align(home_time_label_, LV_ALIGN_CENTER, 0, -20);
+    home_hour_label_ = lv_label_create(home_screen_);
+    lv_obj_set_width(home_hour_label_, 100);
+    lv_obj_set_style_text_align(home_hour_label_, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_text(home_hour_label_, "00");
+    lv_obj_set_style_text_font(home_hour_label_, &lv_font_montserrat_48, 0);
+    lv_obj_align(home_hour_label_, LV_ALIGN_CENTER, -10, -40);
 
-    // Garis aksen tipis elegan pembatas jam dan tanggal
-    home_date_card_ = lv_obj_create(home_time_card_);
-    lv_obj_set_size(home_date_card_, 120, 2);
-    lv_obj_align(home_date_card_, LV_ALIGN_CENTER, 0, 8);
-    lv_obj_set_style_bg_opa(home_date_card_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(home_date_card_, 0, 0);
-    lv_obj_clear_flag(home_date_card_, LV_OBJ_FLAG_SCROLLABLE);
+    home_minute_label_ = lv_label_create(home_screen_);
+    lv_obj_set_width(home_minute_label_, 100);
+    lv_obj_set_style_text_align(home_minute_label_, LV_TEXT_ALIGN_LEFT, 0);
+    lv_label_set_text(home_minute_label_, "00");
+    lv_obj_set_style_text_font(home_minute_label_, &lv_font_montserrat_48, 0);
+    lv_obj_align(home_minute_label_, LV_ALIGN_CENTER, 10, 22);
 
-    home_date_label_ = lv_label_create(home_time_card_);
-    lv_label_set_text(home_date_label_, "--, -- --- ----");
-    lv_obj_set_style_text_font(home_date_label_, &lv_font_montserrat_14, 0);
-    lv_obj_align(home_date_label_, LV_ALIGN_CENTER, 0, 26);
+    home_date_label_ = lv_label_create(home_screen_);
+    lv_obj_set_width(home_date_label_, 86);
+    lv_obj_set_style_text_align(home_date_label_, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_text(home_date_label_, "01\nJan");
+    lv_obj_set_style_text_font(home_date_label_, &lv_font_montserrat_16, 0);
+    lv_obj_align(home_date_label_, LV_ALIGN_TOP_RIGHT, -10, 64);
 
-    // Layar / kartu jam bersih dari single click agar gestur double-tap layar utama responsif
+    home_weather_icon_ = lv_image_create(home_screen_);
+    lv_image_set_src(home_weather_icon_, &chronos_img_weather_app);
+    lv_image_set_scale(home_weather_icon_, 128);  // 64px -> 32px
+    lv_obj_align(home_weather_icon_, LV_ALIGN_BOTTOM_LEFT, 10, -44);
+
+    home_weather_label_ = lv_label_create(home_screen_);
+    lv_label_set_text(home_weather_label_, "--°C");
+    lv_obj_set_style_text_font(home_weather_label_, &lv_font_montserrat_16, 0);
+    lv_obj_align(home_weather_label_, LV_ALIGN_BOTTOM_LEFT, 46, -46);
+
+    home_ampm_label_ = lv_label_create(home_screen_);
+    lv_label_set_text(home_ampm_label_, "AM");
+    lv_obj_set_style_text_font(home_ampm_label_, &lv_font_montserrat_16, 0);
+    lv_obj_align(home_ampm_label_, LV_ALIGN_BOTTOM_RIGHT, -12, -46);
+
     lv_obj_add_flag(home_screen_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(home_screen_, [](lv_event_t* e) {
         if (lv_event_get_code(e) == LV_EVENT_DOUBLE_CLICKED) {
@@ -43,15 +63,10 @@ void ChronchiDisplay::createHomeScreen() {
         }
     }, LV_EVENT_DOUBLE_CLICKED, this);
 
-    lv_obj_add_flag(home_time_card_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(home_time_card_, [](lv_event_t* e) {
-        if (lv_event_get_code(e) == LV_EVENT_DOUBLE_CLICKED) {
-            auto* disp = static_cast<ChronchiDisplay*>(lv_event_get_user_data(e));
-            if (disp) disp->cycleScreen();
-        }
-    }, LV_EVENT_DOUBLE_CLICKED, this);
-
-    // Bersihkan pointer widget yang dihilangkan agar tidak ada sisa elemen
+    // Widgets from the previous card-based watchface are intentionally unused.
+    home_time_card_ = nullptr;
+    home_time_label_ = nullptr;
+    home_date_card_ = nullptr;
     home_chronchi_card_ = nullptr;
     home_chronchi_label_ = nullptr;
     home_bt_card_ = nullptr;

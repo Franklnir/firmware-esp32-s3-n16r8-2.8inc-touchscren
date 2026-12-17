@@ -174,39 +174,50 @@ void LcdDisplay::CreateBottomNav() {
     auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
     auto icon_font = lvgl_theme ? lvgl_theme->icon_font()->font() : &BUILTIN_ICON_FONT;
 
-    const auto* synced = GetCurrentSyncedTheme();
-    const auto* synced_bg = GetCurrentSyncedBg();
-    lv_color_t xz_bg = (synced_bg)
-                           ? lv_color_hex(synced_bg->bg_color)
-                           : (lvgl_theme ? lvgl_theme->background_color() : lv_color_hex(0x0B1220));
-    lv_color_t xz_border = (synced_bg)
-                               ? lv_color_hex(synced_bg->border_color)
-                               : (lvgl_theme ? lvgl_theme->border_color() : lv_color_hex(0x2B3B52));
-    lv_color_t xz_accent = (synced) ? lv_color_hex(synced->accent_color) : lv_color_hex(0x63DDF2);
-    lv_color_t xz_muted = lv_color_hex(0x91A0B5);
+    const auto eff = GetEffectiveUiThemeColors(
+        lvgl_theme ? lv_color_to_int(lvgl_theme->background_color()) : 0x0B1220, 0x141F31,
+        lvgl_theme ? lv_color_to_int(lvgl_theme->border_color()) : 0x2B3B52, 0x63DDF2,
+        header_icon_color_);
+    lv_color_t xz_bg = lv_color_hex(eff.bar_color);
+    lv_color_t xz_border = lv_color_hex(eff.border_color);
+    lv_color_t xz_accent = lv_color_hex(eff.accent_color);
+    lv_color_t xz_muted = (eff.mode == UI_THEME_MODE_EPAPER || eff.mode == UI_THEME_MODE_NEOBRUTALISM)
+                              ? lv_color_hex(eff.text_color)
+                              : lv_color_hex(eff.muted_color);
+    lv_opa_t nav_opa = (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_80 : LV_OPA_COVER;
+    int nav_bw = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1;
+    int sq_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0 : 3;
 
     if (xiaozhi_bottom_nav_ != nullptr) {
         // Safe in-place style update: NEVER delete widgets during runtime to avoid watchdog crashes
         // and event corruption!
         lv_obj_set_size(xiaozhi_bottom_nav_, width_, 30);
         lv_obj_set_style_bg_color(xiaozhi_bottom_nav_, xz_bg, 0);
+        lv_obj_set_style_bg_opa(xiaozhi_bottom_nav_, nav_opa, 0);
         lv_obj_set_style_border_color(xiaozhi_bottom_nav_, xz_border, 0);
+        lv_obj_set_style_border_width(xiaozhi_bottom_nav_, nav_bw, 0);
+        lv_obj_set_style_border_opa(xiaozhi_bottom_nav_,
+                                      (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_50 : LV_OPA_COVER,
+                                      0);
         if (bottom_nav_back_btn_)
-            lv_obj_set_style_bg_color(bottom_nav_back_btn_, xz_bg, 0);
+            lv_obj_set_style_bg_opa(bottom_nav_back_btn_, LV_OPA_TRANSP, 0);
         if (bottom_nav_back_lbl_) {
             lv_obj_set_style_text_font(bottom_nav_back_lbl_, icon_font, 0);
             lv_obj_set_style_text_color(bottom_nav_back_lbl_, xz_muted, 0);
         }
         if (bottom_nav_home_btn_)
-            lv_obj_set_style_bg_color(bottom_nav_home_btn_, xz_bg, 0);
+            lv_obj_set_style_bg_opa(bottom_nav_home_btn_, LV_OPA_TRANSP, 0);
         if (bottom_nav_home_lbl_) {
             lv_obj_set_style_text_font(bottom_nav_home_lbl_, icon_font, 0);
-            lv_obj_set_style_text_color(bottom_nav_home_lbl_, xz_accent, 0);
+            lv_obj_set_style_text_color(bottom_nav_home_lbl_,
+                                        (eff.mode == UI_THEME_MODE_EPAPER) ? xz_muted : xz_accent, 0);
         }
         if (bottom_nav_recent_btn_)
-            lv_obj_set_style_bg_color(bottom_nav_recent_btn_, xz_bg, 0);
-        if (bottom_nav_recent_sq_)
+            lv_obj_set_style_bg_opa(bottom_nav_recent_btn_, LV_OPA_TRANSP, 0);
+        if (bottom_nav_recent_sq_) {
             lv_obj_set_style_border_color(bottom_nav_recent_sq_, xz_muted, 0);
+            lv_obj_set_style_radius(bottom_nav_recent_sq_, sq_r, 0);
+        }
         return;
     }
 
@@ -214,10 +225,12 @@ void LcdDisplay::CreateBottomNav() {
     lv_obj_set_size(xiaozhi_bottom_nav_, width_, 30);
     lv_obj_align(xiaozhi_bottom_nav_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(xiaozhi_bottom_nav_, xz_bg, 0);
-    lv_obj_set_style_bg_opa(xiaozhi_bottom_nav_, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(xiaozhi_bottom_nav_, nav_opa, 0);
     lv_obj_set_style_border_color(xiaozhi_bottom_nav_, xz_border, 0);
     lv_obj_set_style_border_side(xiaozhi_bottom_nav_, LV_BORDER_SIDE_TOP, 0);
-    lv_obj_set_style_border_width(xiaozhi_bottom_nav_, 1, 0);
+    lv_obj_set_style_border_width(xiaozhi_bottom_nav_, nav_bw, 0);
+    lv_obj_set_style_border_opa(xiaozhi_bottom_nav_,
+                                  (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_50 : LV_OPA_COVER, 0);
     lv_obj_set_style_radius(xiaozhi_bottom_nav_, 0, 0);
     lv_obj_set_style_pad_all(xiaozhi_bottom_nav_, 0, 0);
     lv_obj_set_style_pad_left(xiaozhi_bottom_nav_, 6, 0);
@@ -233,7 +246,7 @@ void LcdDisplay::CreateBottomNav() {
     lv_obj_set_height(bottom_nav_back_btn_, 26);
     lv_obj_set_flex_grow(bottom_nav_back_btn_, 1);
     lv_obj_set_style_radius(bottom_nav_back_btn_, 6, 0);
-    lv_obj_set_style_bg_color(bottom_nav_back_btn_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(bottom_nav_back_btn_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(bottom_nav_back_btn_, 0, 0);
     lv_obj_set_style_pad_all(bottom_nav_back_btn_, 0, 0);
     lv_obj_set_style_shadow_width(bottom_nav_back_btn_, 0, 0);
@@ -275,14 +288,15 @@ void LcdDisplay::CreateBottomNav() {
     lv_obj_set_height(bottom_nav_home_btn_, 26);
     lv_obj_set_flex_grow(bottom_nav_home_btn_, 1);
     lv_obj_set_style_radius(bottom_nav_home_btn_, 6, 0);
-    lv_obj_set_style_bg_color(bottom_nav_home_btn_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(bottom_nav_home_btn_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(bottom_nav_home_btn_, 0, 0);
     lv_obj_set_style_pad_all(bottom_nav_home_btn_, 0, 0);
     lv_obj_set_style_shadow_width(bottom_nav_home_btn_, 0, 0);
     bottom_nav_home_lbl_ = lv_label_create(bottom_nav_home_btn_);
     lv_label_set_text(bottom_nav_home_lbl_, MATERIAL_SYMBOLS_HOME);
     lv_obj_set_style_text_font(bottom_nav_home_lbl_, icon_font, 0);
-    lv_obj_set_style_text_color(bottom_nav_home_lbl_, xz_accent, 0);
+    lv_obj_set_style_text_color(bottom_nav_home_lbl_,
+                                (eff.mode == UI_THEME_MODE_EPAPER) ? xz_muted : xz_accent, 0);
     lv_obj_center(bottom_nav_home_lbl_);
     lv_obj_add_event_cb(
         bottom_nav_home_btn_,
@@ -303,7 +317,7 @@ void LcdDisplay::CreateBottomNav() {
     lv_obj_set_height(bottom_nav_recent_btn_, 26);
     lv_obj_set_flex_grow(bottom_nav_recent_btn_, 1);
     lv_obj_set_style_radius(bottom_nav_recent_btn_, 6, 0);
-    lv_obj_set_style_bg_color(bottom_nav_recent_btn_, xz_bg, 0);
+    lv_obj_set_style_bg_opa(bottom_nav_recent_btn_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(bottom_nav_recent_btn_, 0, 0);
     lv_obj_set_style_pad_all(bottom_nav_recent_btn_, 0, 0);
     lv_obj_set_style_shadow_width(bottom_nav_recent_btn_, 0, 0);
@@ -313,7 +327,7 @@ void LcdDisplay::CreateBottomNav() {
     lv_obj_center(bottom_nav_recent_sq_);
     lv_obj_clear_flag(bottom_nav_recent_sq_,
                       (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-    lv_obj_set_style_radius(bottom_nav_recent_sq_, 3, 0);
+    lv_obj_set_style_radius(bottom_nav_recent_sq_, sq_r, 0);
     lv_obj_set_style_bg_opa(bottom_nav_recent_sq_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_color(bottom_nav_recent_sq_, xz_muted, 0);
     lv_obj_set_style_border_width(bottom_nav_recent_sq_, 2, 0);
@@ -558,7 +572,6 @@ void LcdDisplay::DestroyUI() {
     cp_bright_label_ = nullptr;
     cp_theme_icon_btn_ = nullptr;
     cp_theme_icon_label_ = nullptr;
-    cp_color_box_ = nullptr;
     cp_visible_ = false;
     idle_dashboard_ = nullptr;
     idle_time_label_ = nullptr;
@@ -593,14 +606,7 @@ void LcdDisplay::DestroyUI() {
     vol_overlay_card_ = nullptr;
     bright_overlay_card_ = nullptr;
     text_size_overlay_card_ = nullptr;
-    header_color_overlay_card_ = nullptr;
     br_icon_label_ = nullptr;
-    preview_rot_label_ = nullptr;
-    preview_bright_label_ = nullptr;
-    preview_vol_label_ = nullptr;
-    preview_wifi_label_ = nullptr;
-    preview_bat_label_ = nullptr;
-    preview_bat_pct_label_ = nullptr;
     overlay_visible_ = false;
     setup_ui_called_ = false;
 }

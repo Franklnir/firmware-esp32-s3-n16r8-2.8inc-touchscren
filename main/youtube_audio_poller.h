@@ -42,6 +42,7 @@ public:
         std::lock_guard<std::mutex> lock(bitrate_mutex_);
         return current_bitrate_;
     }
+    void SetMaxBitrateKbps(int kbps) { max_bitrate_kbps_.store(kbps); }
 
 private:
     YouTubeAudioPoller();
@@ -53,6 +54,7 @@ private:
     bool AckCommand(int cmd_id);
     bool ReportStatus(const std::string& status, const std::string& video_id = "");
     void StreamAudio(const std::string& video_id, const std::string& title, const std::string& duration = "");
+    void StreamDirectRadio(const std::string& url, const std::string& title);
     void ExecuteDownload(const std::string& video_id, const std::string& title);
 
     TaskHandle_t task_handle_ = nullptr;
@@ -81,6 +83,7 @@ private:
     std::atomic<bool> has_real_playlist_{false};
     mutable std::mutex bitrate_mutex_;
     std::string current_bitrate_ = "32k";
+    std::atomic<int> max_bitrate_kbps_{0};
 };
 
 #endif // YOUTUBE_AUDIO_POLLER_H_

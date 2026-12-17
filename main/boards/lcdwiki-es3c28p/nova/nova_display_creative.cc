@@ -1,195 +1,200 @@
 #include "nova_display_internal.h"
 
 void NovaDisplay::PlayPianoNote(int note_idx) {
-    if (note_idx < 0 || note_idx >= 13)
-        return;
+    if (note_idx < 0 || note_idx >= 13) return;
     int fx_id = 100 + piano_instrument_ * 20 + note_idx;
-    if (callbacks_.play_sound) {
-        callbacks_.play_sound(fx_id);
-    }
+    if (callbacks_.play_sound) callbacks_.play_sound(fx_id);
     static const char* kNoteNames[13] = {
-        "C4 (261.6 Hz)",  "D4 (293.7 Hz)",  "E4 (329.6 Hz)", "F4 (349.2 Hz)",  "G4 (392.0 Hz)",
-        "A4 (440.0 Hz)",  "B4 (493.9 Hz)",  "C5 (523.3 Hz)", "C#4 (277.2 Hz)", "D#4 (311.1 Hz)",
-        "F#4 (370.0 Hz)", "G#4 (415.3 Hz)", "A#4 (466.2 Hz)"};
-    if (piano_status_lbl_) {
-        lv_label_set_text_fmt(piano_status_lbl_, "Nada: %s", kNoteNames[note_idx]);
-    }
+        "C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5",
+        "C#4", "D#4", "F#4", "G#4", "A#4"};
+    if (piano_status_lbl_) lv_label_set_text(piano_status_lbl_, kNoteNames[note_idx]);
 }
 
 void NovaDisplay::SetPianoInstrument(int mode) {
+    if (mode < 0 || mode > 4) mode = 0;
     piano_instrument_ = mode;
-    static const char* kInstNames[3] = {"Grand Piano", "8-Bit Chiptune", "Organ Vibrato"};
-    for (int i = 0; i < 3; ++i) {
-        if (!piano_inst_btns_[i])
-            continue;
-        if (i == mode) {
-            lv_obj_set_style_bg_color(piano_inst_btns_[i], C_CYAN, LV_PART_MAIN);
-            lv_obj_t* lbl = lv_obj_get_child(piano_inst_btns_[i], 0);
-            if (lbl)
-                lv_obj_set_style_text_color(lbl, C_DARK, LV_PART_MAIN);
-        } else {
-            lv_obj_set_style_bg_color(piano_inst_btns_[i], C_PANEL, LV_PART_MAIN);
-            lv_obj_t* lbl = lv_obj_get_child(piano_inst_btns_[i], 0);
-            if (lbl)
-                lv_obj_set_style_text_color(lbl, C_MUTED, LV_PART_MAIN);
-        }
+    static const char* kInstNames[5] = {"Grand", "Bell", "Organ", "Harp", "E-Piano"};
+    for (int i = 0; i < 5; ++i) {
+        if (!piano_inst_btns_[i]) continue;
+        bool on = (i == mode);
+        lv_obj_set_style_bg_color(piano_inst_btns_[i], on ? C_CYAN : C_PANEL, LV_PART_MAIN);
+        lv_obj_set_style_border_color(piano_inst_btns_[i], on ? C_CYAN : C_BORDER, LV_PART_MAIN);
+        lv_obj_t* lbl = lv_obj_get_child(piano_inst_btns_[i], 0);
+        if (lbl) lv_obj_set_style_text_color(lbl, on ? C_DARK : C_MUTED, LV_PART_MAIN);
     }
-    if (piano_status_lbl_) {
-        lv_label_set_text_fmt(piano_status_lbl_, "Instrumen: %s", kInstNames[mode % 3]);
-    }
-    if (callbacks_.trigger_click)
-        callbacks_.trigger_click();
+    if (piano_status_lbl_) lv_label_set_text(piano_status_lbl_, kInstNames[mode]);
+    if (callbacks_.trigger_click) callbacks_.trigger_click();
 }
 
 void NovaDisplay::BuildPiano() {
+    if (piano_demo_timer_) {
+        lv_timer_del(piano_demo_timer_);
+        piano_demo_timer_ = nullptr;
+    }
+
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "MINI PIANO", true);
+    lv_obj_set_style_bg_color(root, C_BG, LV_PART_MAIN);
+    MakeHeader(root, "PIANO", true);
     lv_obj_clear_flag(root, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR |
                                             LV_OBJ_FLAG_SCROLL_CHAIN_VER));
 
-    bool is_land = (width_ > 240);
-    // Header height is 36px. Provide clean margin below header (bar_y = 42 for portrait, 40 for
-    // landscape)
-    int bar_y = is_land ? 40 : 42;
-    int bar_h = is_land ? 22 : 24;
-    int btn_w = is_land ? 66 : 70;
-    int btn_h = bar_h;
-    int btn_gap = 6;
-    int start_x = is_land ? 10 : 9;
-
-    static const char* kInstTitles[3] = {"Piano", "8-Bit", "Organ"};
-    for (int i = 0; i < 3; ++i) {
-        piano_inst_btns_[i] = lv_btn_create(root);
-        lv_obj_set_pos(piano_inst_btns_[i], start_x + i * (btn_w + btn_gap), bar_y);
-        lv_obj_set_size(piano_inst_btns_[i], btn_w, btn_h);
-        StyleButton(piano_inst_btns_[i], (i == piano_instrument_) ? C_CYAN : C_PANEL, C_BORDER, 6);
-        lv_obj_clear_flag(piano_inst_btns_[i],
-                          (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR |
-                                          LV_OBJ_FLAG_SCROLL_CHAIN_VER));
-        lv_obj_t* lbl = MakeCenteredLabel(piano_inst_btns_[i], kInstTitles[i], 0, 0, btn_w, btn_h,
-                                          FONT_10, (i == piano_instrument_) ? C_DARK : C_MUTED);
-        lv_obj_center(lbl);
-
-        lv_obj_add_event_cb(
-            piano_inst_btns_[i],
-            [](lv_event_t* e) {
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (!self)
-                    return;
-                int mode = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_target(e));
-                self->SetPianoInstrument(mode);
-            },
-            LV_EVENT_CLICKED, this);
-        lv_obj_set_user_data(piano_inst_btns_[i], (void*)(intptr_t)i);
-    }
-
-    int lbl_y = is_land ? 40 : 70;
-    int lbl_x = is_land ? 228 : 8;
-    int lbl_w = is_land ? 84 : 224;
-    piano_status_lbl_ =
-        MakeCenteredLabel(root, "Sentuh tuts untuk main", lbl_x, lbl_y, lbl_w, 18, FONT_10, C_CYAN);
-
-    // Keys Container - Fixed, static, non-scrollable piano keyboard
-    int keys_x = 4;
-    int keys_y = is_land ? 66 : 92;
-    int keys_w = is_land ? 312 : 232;
-    int keys_h = is_land ? 138 : 192;
-
-    lv_obj_t* keys_cont = lv_obj_create(root);
-    lv_obj_set_pos(keys_cont, keys_x, keys_y);
-    lv_obj_set_size(keys_cont, keys_w, keys_h);
-    ClearDecoration(keys_cont);
-    lv_obj_set_style_bg_color(keys_cont, lv_color_hex(0x020617), LV_PART_MAIN);
-    lv_obj_set_style_radius(keys_cont, 8, LV_PART_MAIN);
-    lv_obj_set_style_border_color(keys_cont, C_BORDER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(keys_cont, 1, LV_PART_MAIN);
-    lv_obj_clear_flag(keys_cont,
-                      (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_ELASTIC |
-                                      LV_OBJ_FLAG_SCROLL_MOMENTUM | LV_OBJ_FLAG_SCROLL_CHAIN_HOR |
-                                      LV_OBJ_FLAG_SCROLL_CHAIN_VER));
-    lv_obj_set_scrollbar_mode(keys_cont, LV_SCROLLBAR_MODE_OFF);
-
-    // 8 White Keys: C4, D4, E4, F4, G4, A4, B4, C5
-    int wk_w = keys_w / 8;
-    int wk_h = keys_h;
-    static const char* kWkLabels[8] = {"C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"};
-
-    for (int i = 0; i < 8; ++i) {
-        piano_white_keys_[i] = lv_btn_create(keys_cont);
-        lv_obj_set_pos(piano_white_keys_[i], i * wk_w, 0);
-        lv_obj_set_size(piano_white_keys_[i], wk_w - 1, wk_h);
-        lv_obj_set_style_bg_color(piano_white_keys_[i], lv_color_hex(0xF8FAFC), LV_PART_MAIN);
-        lv_obj_set_style_bg_color(piano_white_keys_[i], lv_color_hex(0xBAE6FD), LV_STATE_PRESSED);
-        lv_obj_set_style_border_color(piano_white_keys_[i], lv_color_hex(0x64748B), LV_PART_MAIN);
-        lv_obj_set_style_border_width(piano_white_keys_[i], 1, LV_PART_MAIN);
-        lv_obj_set_style_radius(piano_white_keys_[i], 4, LV_PART_MAIN);
-        lv_obj_set_style_shadow_width(piano_white_keys_[i], 0, LV_PART_MAIN);
-        lv_obj_clear_flag(piano_white_keys_[i],
-                          (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR |
-                                          LV_OBJ_FLAG_SCROLL_CHAIN_VER));
-
-        lv_obj_t* klbl = lv_label_create(piano_white_keys_[i]);
-        lv_label_set_text(klbl, kWkLabels[i]);
-        lv_obj_set_style_text_font(klbl, FONT_10, LV_PART_MAIN);
-        lv_obj_set_style_text_color(klbl, lv_color_hex(0x334155), LV_PART_MAIN);
-        lv_obj_align(klbl, LV_ALIGN_BOTTOM_MID, 0, -4);
-
-        lv_obj_set_user_data(piano_white_keys_[i], (void*)(intptr_t)i);
-        lv_obj_add_event_cb(
-            piano_white_keys_[i],
-            [](lv_event_t* e) {
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (!self)
-                    return;
-                int n = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_target(e));
-                self->PlayPianoNote(n);
-            },
-            LV_EVENT_PRESSED, this);
-    }
-
-    // 5 Black Keys: C#4 (note 8), D#4 (note 9), F#4 (note 10), G#4 (note 11), A#4 (note 12)
-    int bk_w = is_land ? 22 : 18;
-    int bk_h = is_land ? 88 : 112;
-    static const int kBkWhiteNeighbors[5] = {1, 2, 4, 5, 6};
-    static const char* kBkLabels[5] = {"C#", "D#", "F#", "G#", "A#"};
-
+    bool land = (width_ > height_);
+    int voice_y = land ? 40 : 42;
+    int voice_h = land ? 24 : 26;
+    int voice_w = land ? 56 : 42;
+    int voice_gap = land ? 4 : 2;
+    int voice_x = land ? 6 : 6;
+    static const char* kVoiceNames[5] = {"Grand", "Bell", "Organ", "Harp", "E-Piano"};
     for (int i = 0; i < 5; ++i) {
-        int note_idx = 8 + i;
-        int target_x = kBkWhiteNeighbors[i] * wk_w - (bk_w / 2);
-
-        piano_black_keys_[i] = lv_btn_create(keys_cont);
-        lv_obj_set_pos(piano_black_keys_[i], target_x, 0);
-        lv_obj_set_size(piano_black_keys_[i], bk_w, bk_h);
-        lv_obj_set_style_bg_color(piano_black_keys_[i], lv_color_hex(0x0F172A), LV_PART_MAIN);
-        lv_obj_set_style_bg_color(piano_black_keys_[i], lv_color_hex(0x0284C7), LV_STATE_PRESSED);
-        lv_obj_set_style_border_color(piano_black_keys_[i], lv_color_hex(0x334155), LV_PART_MAIN);
-        lv_obj_set_style_border_width(piano_black_keys_[i], 1, LV_PART_MAIN);
-        lv_obj_set_style_radius(piano_black_keys_[i], 3, LV_PART_MAIN);
-        lv_obj_set_style_shadow_width(piano_black_keys_[i], 0, LV_PART_MAIN);
-        lv_obj_clear_flag(piano_black_keys_[i],
-                          (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR |
-                                          LV_OBJ_FLAG_SCROLL_CHAIN_VER));
-
-        lv_obj_t* klbl = lv_label_create(piano_black_keys_[i]);
-        lv_label_set_text(klbl, kBkLabels[i]);
-        lv_obj_set_style_text_font(klbl, FONT_10, LV_PART_MAIN);
-        lv_obj_set_style_text_color(klbl, lv_color_hex(0xE2E8F0), LV_PART_MAIN);
-        lv_obj_align(klbl, LV_ALIGN_BOTTOM_MID, 0, -3);
-
-        lv_obj_set_user_data(piano_black_keys_[i], (void*)(intptr_t)note_idx);
-        lv_obj_add_event_cb(
-            piano_black_keys_[i],
-            [](lv_event_t* e) {
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (!self)
-                    return;
-                int n = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_target(e));
-                self->PlayPianoNote(n);
-            },
-            LV_EVENT_PRESSED, this);
+        lv_obj_t* b = lv_btn_create(root);
+        lv_obj_set_pos(b, voice_x + i * (voice_w + voice_gap), voice_y);
+        lv_obj_set_size(b, voice_w, voice_h);
+        StyleButton(b, i == piano_instrument_ ? C_CYAN : C_PANEL,
+                    i == piano_instrument_ ? C_CYAN : C_BORDER, 7);
+        lv_obj_t* l = lv_label_create(b);
+        lv_label_set_text(l, kVoiceNames[i]);
+        lv_obj_set_style_text_font(l, FONT_10, 0);
+        lv_obj_set_style_text_color(l, i == piano_instrument_ ? C_DARK : C_MUTED, 0);
+        lv_obj_center(l);
+        piano_inst_btns_[i] = b;
+        lv_obj_set_user_data(b, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(b, [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* target = (lv_obj_t*)lv_event_get_target(e);
+            if (!self || !target) return;
+            int mode = (int)(intptr_t)lv_obj_get_user_data(target);
+            self->SetPianoInstrument(mode);
+            self->piano_demo_step_ = 0;
+            if (self->piano_demo_timer_) {
+                lv_timer_set_period(self->piano_demo_timer_, 360);
+                lv_timer_reset(self->piano_demo_timer_);
+                lv_timer_resume(self->piano_demo_timer_);
+            }
+        }, LV_EVENT_CLICKED, this);
     }
 
-    MakeBottomNav(root, PAGE_APPS);
+    piano_status_lbl_ = MakeLabel(root, kVoiceNames[piano_instrument_], 8, land ? 68 : 72,
+                                  width_ - 16, 16, FONT_10, C_CYAN,
+                                  LV_TEXT_ALIGN_CENTER);
+
+    int keys_y = land ? 88 : 96;
+    int keys_h = land ? 116 : 182;
+    int keys_x = 4;
+    int keys_w = width_ - 8;
+    lv_obj_t* bed = lv_obj_create(root);
+    lv_obj_set_pos(bed, keys_x, keys_y);
+    lv_obj_set_size(bed, keys_w, keys_h);
+    lv_obj_set_style_bg_color(bed, lv_color_hex(0x080B12), 0);
+    lv_obj_set_style_border_color(bed, C_BORDER, 0);
+    lv_obj_set_style_border_width(bed, 1, 0);
+    lv_obj_set_style_radius(bed, 8, 0);
+    lv_obj_set_style_pad_all(bed, 0, 0);
+    lv_obj_clear_flag(bed, LV_OBJ_FLAG_SCROLLABLE);
+
+    // White keys: C D E F G A B (notes 0,2,4,5,7,9,11)
+    static const int kWhiteNotes[7] = {0, 2, 4, 5, 7, 9, 11};
+    static const char* kWhiteLabels[7] = {"C", "D", "E", "F", "G", "A", "B"};
+    int wk_w = keys_w / 7;
+    for (int i = 0; i < 7; ++i) {
+        lv_obj_t* k = lv_btn_create(bed);
+        lv_obj_set_pos(k, i * wk_w, 0);
+        lv_obj_set_size(k, wk_w - 1, keys_h);
+        lv_obj_set_style_bg_color(k, lv_color_hex(0xF3F4EE), 0);
+        lv_obj_set_style_bg_color(k, C_CYAN, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_color(k, C_AMBER, LV_STATE_USER_1);
+        lv_obj_set_style_border_color(k, lv_color_hex(0x64748B), 0);
+        lv_obj_set_style_border_width(k, 1, 0);
+        lv_obj_set_style_radius(k, 4, 0);
+        lv_obj_clear_flag(k, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t* lbl = lv_label_create(k);
+        lv_label_set_text(lbl, kWhiteLabels[i]);
+        lv_obj_set_style_text_font(lbl, FONT_10, 0);
+        lv_obj_set_style_text_color(lbl, lv_color_hex(0x1E293B), 0);
+        lv_obj_align(lbl, LV_ALIGN_BOTTOM_MID, 0, -5);
+        piano_white_keys_[i] = k;
+        lv_obj_set_user_data(k, (void*)(intptr_t)kWhiteNotes[i]);
+        lv_obj_add_event_cb(k, [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* target = (lv_obj_t*)lv_event_get_target(e);
+            if (!self || !target) return;
+            self->piano_demo_step_ = -1;
+            if (self->piano_demo_timer_) lv_timer_pause(self->piano_demo_timer_);
+            self->PlayPianoNote((int)(intptr_t)lv_obj_get_user_data(target));
+        }, LV_EVENT_PRESSED, this);
+    }
+
+    // Black keys: C# D# F# G# A# (notes 1,3,6,8,10)
+    static const int kBlackNotes[5] = {1, 3, 6, 8, 10};
+    static const int kBlackAfterWhite[5] = {0, 1, 3, 4, 5};
+    static const char* kBlackLabels[5] = {"C#", "D#", "F#", "G#", "A#"};
+    int bk_w = land ? 24 : 20;
+    int bk_h = keys_h * 3 / 5;
+    for (int i = 0; i < 5; ++i) {
+        int x = (kBlackAfterWhite[i] + 1) * wk_w - bk_w / 2;
+        lv_obj_t* k = lv_btn_create(bed);
+        lv_obj_set_pos(k, x, 0);
+        lv_obj_set_size(k, bk_w, bk_h);
+        lv_obj_set_style_bg_color(k, lv_color_hex(0x111827), 0);
+        lv_obj_set_style_bg_color(k, C_CYAN, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_color(k, C_AMBER, LV_STATE_USER_1);
+        lv_obj_set_style_border_color(k, lv_color_hex(0x334155), 0);
+        lv_obj_set_style_border_width(k, 1, 0);
+        lv_obj_set_style_radius(k, 3, 0);
+        lv_obj_clear_flag(k, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t* lbl = lv_label_create(k);
+        lv_label_set_text(lbl, kBlackLabels[i]);
+        lv_obj_set_style_text_font(lbl, FONT_10, 0);
+        lv_obj_set_style_text_color(lbl, C_MUTED, 0);
+        lv_obj_align(lbl, LV_ALIGN_BOTTOM_MID, 0, -4);
+        piano_black_keys_[i] = k;
+        lv_obj_set_user_data(k, (void*)(intptr_t)kBlackNotes[i]);
+        lv_obj_add_event_cb(k, [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* target = (lv_obj_t*)lv_event_get_target(e);
+            if (!self || !target) return;
+            self->piano_demo_step_ = -1;
+            if (self->piano_demo_timer_) lv_timer_pause(self->piano_demo_timer_);
+            self->PlayPianoNote((int)(intptr_t)lv_obj_get_user_data(target));
+        }, LV_EVENT_PRESSED, this);
+    }
+
+    piano_demo_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+        if (!self || self->GetCurrentPage() != PAGE_PIANO || self->piano_demo_step_ < 0) {
+            if (self) self->piano_demo_timer_ = nullptr;
+            lv_timer_del(t);
+            return;
+        }
+        static const int kPhrase[] = {0, 4, 7, 4, 2, 5, 9, 5, 0, 4, 7, 11, 9, 7, 4, 0};
+        static const int kLen[] = {330, 330, 330, 500, 330, 330, 330, 500,
+                                   330, 330, 330, 500, 330, 330, 500, 700};
+        int step = self->piano_demo_step_;
+        int note = kPhrase[step % 16];
+        for (int i = 0; i < 7; ++i)
+            if (self->piano_white_keys_[i]) lv_obj_remove_state(self->piano_white_keys_[i], LV_STATE_USER_1);
+        for (int i = 0; i < 5; ++i)
+            if (self->piano_black_keys_[i]) lv_obj_remove_state(self->piano_black_keys_[i], LV_STATE_USER_1);
+        lv_obj_t* key = nullptr;
+        if (note == 0) key = self->piano_white_keys_[0];
+        else if (note == 2) key = self->piano_white_keys_[1];
+        else if (note == 4) key = self->piano_white_keys_[2];
+        else if (note == 5) key = self->piano_white_keys_[3];
+        else if (note == 7) key = self->piano_white_keys_[4];
+        else if (note == 9) key = self->piano_white_keys_[5];
+        else if (note == 11) key = self->piano_white_keys_[6];
+        else if (note == 1) key = self->piano_black_keys_[0];
+        else if (note == 3) key = self->piano_black_keys_[1];
+        else if (note == 6) key = self->piano_black_keys_[2];
+        else if (note == 8) key = self->piano_black_keys_[3];
+        else if (note == 10) key = self->piano_black_keys_[4];
+        if (key) lv_obj_add_state(key, LV_STATE_USER_1);
+        self->PlayPianoNote(note);
+        self->piano_demo_step_ = (step + 1) % 16;
+        lv_timer_set_period(t, kLen[step % 16]);
+    }, 360, this);
+    lv_timer_pause(piano_demo_timer_);
+
+    MakeBottomNav(root, PAGE_PIANO);
 }
 
 // ============================================================================

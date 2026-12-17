@@ -47,10 +47,12 @@ void ChronchiDisplay::applyColorMode() {
 
     // 1. Home Screen (Simple Minimalist Chronos Watchface)
     if (home_screen_) lv_obj_set_style_bg_color(home_screen_, bg_color, 0);
-    if (home_time_card_) style_card(home_time_card_, card_bg_col, card_bdr_col);
-    if (home_time_label_) lv_obj_set_style_text_color(home_time_label_, text_color, 0);
-    if (home_date_card_) lv_obj_set_style_bg_color(home_date_card_, accent_color, 0);
-    if (home_date_label_) lv_obj_set_style_text_color(home_date_label_, dim_color, 0);
+    if (home_hour_label_) lv_obj_set_style_text_color(home_hour_label_, text_color, 0);
+    if (home_minute_label_) lv_obj_set_style_text_color(home_minute_label_, text_color, 0);
+    if (home_day_label_) lv_obj_set_style_text_color(home_day_label_, dim_color, 0);
+    if (home_date_label_) lv_obj_set_style_text_color(home_date_label_, accent_color, 0);
+    if (home_weather_label_) lv_obj_set_style_text_color(home_weather_label_, dim_color, 0);
+    if (home_ampm_label_) lv_obj_set_style_text_color(home_ampm_label_, accent_color, 0);
 
     // Navbar Bluetooth Button & Label styling
     if (navbar_bt_label_ && lv_obj_is_valid(navbar_bt_label_)) {
@@ -173,6 +175,37 @@ void ChronchiDisplay::applyColorMode() {
         lv_obj_set_style_border_color(qr_clock_btn_, card_bdr_col, 0);
         lv_obj_set_style_border_width(qr_clock_btn_, 1, 0);
     }
+
+    // 9. Chronos app grid + settings (flat black surfaces, thin borders)
+    auto style_chronos_container = [&](lv_obj_t* container) {
+        if (!container || !lv_obj_is_valid(container)) return;
+        lv_obj_set_style_bg_opa(container, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(container, 0, 0);
+        uint32_t count = lv_obj_get_child_count(container);
+        for (uint32_t i = 0; i < count; i++) {
+            lv_obj_t* card = lv_obj_get_child(container, i);
+            lv_obj_set_style_bg_color(card, lv_color_black(), 0);
+            lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_color(card, lv_color_hex(0x3F3F46), 0);
+            lv_obj_set_style_border_width(card, 1, 0);
+            lv_obj_set_style_border_color(card, accent_color, LV_STATE_PRESSED);
+            uint32_t child_count = lv_obj_get_child_count(card);
+            for (uint32_t j = 0; j < child_count; j++) {
+                lv_obj_t* child = lv_obj_get_child(card, j);
+                if (lv_obj_check_type(child, &lv_label_class)) {
+                    lv_obj_set_style_text_color(child, text_color, 0);
+                }
+            }
+        }
+    };
+
+    if (app_grid_screen_) lv_obj_set_style_bg_color(app_grid_screen_, lv_color_black(), 0);
+    if (app_grid_title_) lv_obj_set_style_text_color(app_grid_title_, accent_color, 0);
+    style_chronos_container(app_grid_container_);
+
+    if (settings_screen_) lv_obj_set_style_bg_color(settings_screen_, lv_color_black(), 0);
+    if (settings_title_) lv_obj_set_style_text_color(settings_title_, accent_color, 0);
+    style_chronos_container(settings_list_);
 }
 
 void ChronchiDisplay::setWatchfaceTheme(uint32_t color, uint32_t layout) {
@@ -254,10 +287,10 @@ void ChronchiDisplay::setThemeColor(uint32_t rgb) {
 
 void ChronchiDisplay::updateHomeWeather(const ChronchiWeather& weather) {
     lv_lock();
-    if (home_status_label_ && lv_obj_is_valid(home_status_label_) && !google_maps_active_) {
-        char sbuf[64];
-        snprintf(sbuf, sizeof(sbuf), "%.0f°C  %s", weather.temperatureC, weather.condition.c_str());
-        lv_label_set_text(home_status_label_, sbuf);
+    if (home_weather_label_ && lv_obj_is_valid(home_weather_label_)) {
+        char sbuf[32];
+        snprintf(sbuf, sizeof(sbuf), "%.0f°C", weather.temperatureC);
+        lv_label_set_text(home_weather_label_, sbuf);
     }
     lv_unlock();
 }

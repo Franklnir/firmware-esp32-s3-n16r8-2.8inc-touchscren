@@ -146,7 +146,7 @@ static void OnLaunchChronchiScreen(lv_event_t* event) {
     if (screen == 1) {
         self->NavigateTo(NovaDisplay::PAGE_NAV);
     } else if (screen == 4) {
-        self->NavigateTo(NovaDisplay::PAGE_BT_MUSIC);
+        self->NavigateTo(NovaDisplay::PAGE_MUSIC_SOURCE);
     } else if (screen == 2) {
         self->NavigateTo(NovaDisplay::PAGE_NOTIF);
     } else if (screen == 3) {
@@ -209,19 +209,19 @@ void NovaDisplay::BuildApps() {
         };
 
         static const AppGridItem kApps[] = {
+            {"App Info", ICON_INFO, C_VIOLET, PAGE_APP_INFO, -1, false},
+            {"Watchfaces", ICON_WATCHFACE, C_CYAN, PAGE_WATCHFACES, -1, false},
             {"Xiaozhi", ICON_AI, C_CYAN, PAGE_AI, -1, false},
             {"Navigasi", ICON_NAV, C_MINT, PAGE_NAV, -1, false},
-            {"Musik HP", ICON_AUDIO, C_AMBER, PAGE_BT_MUSIC, -1, false},
+            {"Musik HP", ICON_AUDIO, C_AMBER, PAGE_MUSIC_SOURCE, -1, false},
             {"Notif HP", ICON_CHAT, C_CYAN, PAGE_NOTIF, -1, false},
             {"Cuaca HP", ICON_WEATHER, C_AMBER, PAGE_WEATHER, -1, false},
             {"Cari HP", ICON_PHONE, C_MINT, PAGE_PHONE, -1, false},
-            {"Info Sistem", ICON_CHIP, C_VIOLET, PAGE_SYSTEM, -1, false},
             {"Radio", ICON_RADIO, C_MINT, PAGE_RADIO, -1, false},
             {"Wi-Fi", ICON_WIFI, C_CYAN, PAGE_WIFI, -1, false},
             {"Audio", ICON_AUDIO, C_AMBER, PAGE_AUDIO, -1, false},
             {"File Hub", ICON_FILES, C_VIOLET, PAGE_FILES, -1, false},
-            {"Chronos", ICON_CHRONOS, C_AMBER, PAGE_CHRONOS, -1, false},
-            {"Tampilan", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY, -1, false},
+                {"Tampilan", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY, -1, false},
             {"Baterai", ICON_BATTERY, C_MINT, PAGE_BATTERY, -1, false},
             {"Atur", ICON_SETTINGS, C_VIOLET, PAGE_SETTINGS, -1, false},
             {"Kalkulator", ICON_CALC, C_CYAN, PAGE_CALCULATOR, -1, false},
@@ -230,7 +230,9 @@ void NovaDisplay::BuildApps() {
             {"Pintasan", ICON_SETTINGS, C_CYAN, PAGE_QUICK, -1, false},
             {"Piano", ICON_PIANO, C_CYAN, PAGE_PIANO, -1, false},
             {"Sketch", ICON_DRAW, C_VIOLET, PAGE_SKETCH, -1, false},
-            {"Monitor", ICON_DASHBOARD, C_MINT, PAGE_MONITOR, -1, false}};
+            {"Monitor", ICON_DASHBOARD, C_MINT, PAGE_MONITOR, -1, false},
+            {"App Info", ICON_INFO, C_VIOLET, PAGE_APP_INFO, -1, false},
+            {"Watchfaces", ICON_WATCHFACE, C_CYAN, PAGE_WATCHFACES, -1, false}};
 
         lv_obj_t* list = lv_obj_create(root);
         lv_obj_set_pos(list, 0, 32);
@@ -308,97 +310,81 @@ void NovaDisplay::BuildApps() {
 
         MakeLabel(list, "SEMUA APLIKASI", 14, 4, 212, 16, FONT_12, C_MUTED);
 
-        // Row 1: Xiaozhi AI & Radio Streaming Live
-        AppTile(list, 12, 24, "Xiaozhi", "Asisten AI", ICON_AI, GetAppIconColor(0, ICON_AI),
-                PAGE_AI);
-        AppTile(list, 126, 24, "Radio Live", "Online Stream", ICON_RADIO,
-                GetAppIconColor(1, ICON_RADIO), PAGE_RADIO);
+        struct PortraitAppTile {
+            const char* name;
+            const char* desc;
+            IconKind icon;
+            int color_idx;
+            Page page;
+            int chronos_screen;  // >= 0: AppTileChronos, -1: Page, -2: GamesModal
+        };
+        static const PortraitAppTile kPortraitApps[] = {
+            {"App Info", "Chip & memori", ICON_INFO, 23, PAGE_APP_INFO, -1},
+            {"Watchfaces", "Ganti face jam", ICON_WATCHFACE, 24, PAGE_WATCHFACES, -1},
+            {"Xiaozhi", "Asisten AI", ICON_AI, 0, PAGE_AI, -1},
+            {"Radio Live", "Online Stream", ICON_RADIO, 1, PAGE_RADIO, -1},
+            {"Navigasi", "Google Maps", ICON_NAV_ARROW, 2, PAGE_NAV, -1},
+            {"Musik HP", "Remote Media", ICON_MUSIC, 3, PAGE_MUSIC_SOURCE, -1},
+            {"Notif HP", "Pusat Pesan", ICON_CHAT, 4, PAGE_NOTIF, 4},
+            {"Cuaca HP", "Info Cuaca", ICON_WEATHER, 5, PAGE_WEATHER, 2},
+            {"Cari HP", "Deringkan HP", ICON_PHONE, 6, PAGE_PHONE, -1},
+            {"Wi-Fi", "Jaringan", ICON_WIFI, 8, PAGE_WIFI, -1},
+            {"Audio", "Suara I/O", ICON_AUDIO, 9, PAGE_AUDIO, -1},
+            {"File Hub", "Berkas", ICON_FILES, 10, PAGE_FILES, 8},
+            {"Kalender", "Chronos calendar", ICON_CALENDAR, 11, PAGE_HOME, 10},
+            {"Tampilan", "Kecerahan", ICON_BRIGHTNESS, 12, PAGE_DISPLAY, -1},
+            {"Baterai", "Status daya", ICON_BATTERY, 13, PAGE_BATTERY, -1},
+            {"Atur", "Sistem", ICON_SETTINGS, 14, PAGE_SETTINGS, 3},
+            {"Kalkulator", "Hitung cepat", ICON_CALC, 15, PAGE_CALCULATOR, -1},
+            {"Game", "Koleksi Game", ICON_GAME, 16, PAGE_APPS, -2},
+            {"Pin Lab", "Hardware", ICON_GYRO, 17, PAGE_PINLAB, -1},
+            {"Mini Piano", "Synthesizer", ICON_PIANO, 19, PAGE_PIANO, -1},
+            {"Sketchpad", "Papan Gambar", ICON_DRAW, 20, PAGE_SKETCH, -1},
+            {"Monitor", "Task & CPU", ICON_DASHBOARD, 21, PAGE_MONITOR, -1},
+            {"Timer", "Chronos timer", ICON_TIMER, 22, PAGE_HOME, 11},
+        };
 
-        // Row 2: Navigasi Google Maps & Musik HP
-        AppTile(list, 12, 84, "Navigasi", "Google Maps", ICON_NAV, GetAppIconColor(2, ICON_NAV),
-                PAGE_NAV);
-        AppTile(list, 126, 84, "Musik HP", "Remote Media", ICON_AUDIO,
-                GetAppIconColor(3, ICON_AUDIO), PAGE_BT_MUSIC);
+        const int tile_count = (int)(sizeof(kPortraitApps) / sizeof(kPortraitApps[0]));
+        for (int i = 0; i < tile_count; ++i) {
+            const auto& item = kPortraitApps[i];
+            int tx = (i % 2 == 0) ? 12 : 126;
+            int ty = 24 + (i / 2) * 60;
+            lv_color_t clr = GetAppIconColor(item.color_idx, item.icon);
+            if (item.chronos_screen >= 0) {
+                AppTileChronos(list, tx, ty, item.name, item.desc, item.icon, clr, item.chronos_screen);
+            } else if (item.chronos_screen == -2) {
+                lv_obj_t* game_tile = lv_btn_create(list);
+                lv_obj_set_pos(game_tile, tx, ty);
+                lv_obj_set_size(game_tile, 102, 54);
+                StyleButton(game_tile, C_PANEL, C_BORDER, 12);
+                MakeIcon(game_tile, item.icon, 8, 13, clr, 26);
+                lv_obj_t* g_name = MakeLabel(game_tile, item.name, 40, 7, 58, 19, FONT_14, C_TEXT);
+                lv_label_set_long_mode(g_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
+                lv_obj_t* g_desc = MakeLabel(game_tile, item.desc, 40, 27, 58, 18, FONT_10, C_MUTED);
+                lv_label_set_long_mode(g_desc, LV_LABEL_LONG_SCROLL_CIRCULAR);
+                lv_obj_add_flag(game_tile, LV_OBJ_FLAG_SCROLL_CHAIN);
+                lv_obj_add_event_cb(
+                    game_tile,
+                    [](lv_event_t* e) {
+                        if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                            return;
+                        lv_indev_t* indev = lv_indev_active();
+                        if (indev && lv_indev_get_scroll_obj(indev) != nullptr)
+                            return;
+                        lv_obj_t* b = (lv_obj_t*)lv_event_get_target(e);
+                        if (b && (lv_obj_is_scrolling(b) ||
+                                  (lv_obj_get_parent(b) && lv_obj_is_scrolling(lv_obj_get_parent(b)))))
+                            return;
+                        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                        if (self)
+                            self->ShowGamesModal();
+                    },
+                    LV_EVENT_CLICKED, this);
+            } else {
+                AppTile(list, tx, ty, item.name, item.desc, item.icon, clr, item.page);
+            }
+        }
 
-        // Row 3: Notifikasi HP & Cuaca HP
-        AppTile(list, 12, 144, "Notif HP", "Pusat Pesan", ICON_CHAT, GetAppIconColor(4, ICON_CHAT),
-                PAGE_NOTIF);
-        AppTile(list, 126, 144, "Cuaca HP", "Info Cuaca", ICON_WEATHER,
-                GetAppIconColor(5, ICON_WEATHER), PAGE_WEATHER);
-
-        // Row 4: Cari HP & Informasi Sistem
-        AppTile(list, 12, 204, "Cari HP", "Deringkan HP", ICON_PHONE,
-                GetAppIconColor(6, ICON_PHONE), PAGE_PHONE);
-        AppTile(list, 126, 204, "Info Sistem", "Chip & Memori", ICON_CHIP,
-                GetAppIconColor(7, ICON_CHIP), PAGE_SYSTEM);
-
-        // Row 5
-        AppTile(list, 12, 264, "Wi-Fi", "Jaringan", ICON_WIFI, GetAppIconColor(8, ICON_WIFI),
-                PAGE_WIFI);
-        AppTile(list, 126, 264, "Audio", "Suara I/O", ICON_AUDIO, GetAppIconColor(9, ICON_AUDIO),
-                PAGE_AUDIO);
-
-        // Row 6
-        AppTile(list, 12, 324, "File Hub", "Berkas", ICON_FILES, GetAppIconColor(10, ICON_FILES),
-                PAGE_FILES);
-        AppTile(list, 126, 324, "Chronos", "Jam / fokus", ICON_CHRONOS,
-                GetAppIconColor(11, ICON_CHRONOS), PAGE_CHRONOS);
-
-        // Row 7
-        AppTile(list, 12, 384, "Tampilan", "Kecerahan", ICON_BRIGHTNESS,
-                GetAppIconColor(12, ICON_BRIGHTNESS), PAGE_DISPLAY);
-        AppTile(list, 126, 384, "Baterai", "Status daya", ICON_BATTERY,
-                GetAppIconColor(13, ICON_BATTERY), PAGE_BATTERY);
-
-        // Row 8
-        AppTile(list, 12, 444, "Atur", "Sistem", ICON_SETTINGS, GetAppIconColor(14, ICON_SETTINGS),
-                PAGE_SETTINGS);
-        AppTile(list, 126, 444, "Kalkulator", "Hitung cepat", ICON_CALC,
-                GetAppIconColor(15, ICON_CALC), PAGE_CALCULATOR);
-
-        // Row 9
-        lv_obj_t* game_tile = lv_btn_create(list);
-        lv_obj_set_pos(game_tile, 12, 504);
-        lv_obj_set_size(game_tile, 102, 54);
-        StyleButton(game_tile, C_PANEL, C_BORDER, 12);
-        MakeIcon(game_tile, ICON_GAME, 8, 13, GetAppIconColor(16, ICON_GAME), 26);
-        lv_obj_t* g_name = MakeLabel(game_tile, "Game", 40, 7, 58, 19, FONT_14, C_TEXT);
-        lv_label_set_long_mode(g_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
-        lv_obj_t* g_desc = MakeLabel(game_tile, "Koleksi Game", 40, 27, 58, 18, FONT_10, C_MUTED);
-        lv_label_set_long_mode(g_desc, LV_LABEL_LONG_SCROLL_CIRCULAR);
-        lv_obj_add_flag(game_tile, LV_OBJ_FLAG_SCROLL_CHAIN);
-        lv_obj_add_event_cb(
-            game_tile,
-            [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED)
-                    return;
-                lv_indev_t* indev = lv_indev_active();
-                if (indev && lv_indev_get_scroll_obj(indev) != nullptr)
-                    return;
-                lv_obj_t* b = (lv_obj_t*)lv_event_get_target(e);
-                if (b && (lv_obj_is_scrolling(b) ||
-                          (lv_obj_get_parent(b) && lv_obj_is_scrolling(lv_obj_get_parent(b)))))
-                    return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self)
-                    self->ShowGamesModal();
-            },
-            LV_EVENT_CLICKED, this);
-
-        AppTile(list, 126, 504, "Pin Lab", "Hardware", ICON_CHIP, GetAppIconColor(17, ICON_CHIP),
-                PAGE_PINLAB);
-
-        // Row 10
-        AppTile(list, 12, 564, "Pintasan", "Aksi Cepat", ICON_SETTINGS,
-                GetAppIconColor(18, ICON_SETTINGS), PAGE_QUICK);
-        AppTile(list, 126, 564, "Mini Piano", "Synthesizer", ICON_PIANO,
-                GetAppIconColor(19, ICON_PIANO), PAGE_PIANO);
-
-        // Row 11
-        AppTile(list, 12, 624, "Sketchpad", "Papan Gambar", ICON_DRAW,
-                GetAppIconColor(20, ICON_DRAW), PAGE_SKETCH);
-        AppTile(list, 126, 624, "Monitor", "Task & CPU", ICON_DASHBOARD,
-                GetAppIconColor(21, ICON_DASHBOARD), PAGE_MONITOR);
     }
 
     MakeBottomNav(root, PAGE_APPS);
@@ -471,22 +457,23 @@ lv_obj_t* NovaDisplay::MakeBrightnessSlider(lv_obj_t* parent, int x, int y, int 
 }
 
 void NovaDisplay::ApplyBrightness(uint8_t value, bool persist) {
-    brightness_ = (uint8_t)std::clamp((int)value, 8, 255);
+    uint8_t clamped = (uint8_t)std::clamp((int)value, 8, 255);
     if (callbacks_.set_brightness) {
-        callbacks_.set_brightness(brightness_);
+        callbacks_.set_brightness(clamped);
     }
     if (persist) {
+        brightness_ = clamped;
         Settings prefs("nova", true);
         prefs.SetInt("bright", brightness_);
         Settings disp("display", true);
         disp.SetInt("brightness", (brightness_ * 100) / 255);
         Settings chr("chronchi", true);
         chr.SetInt("bright", brightness_);
-    }
-    if (brightness_value_label_) {
-        char val_txt[24];
-        snprintf(val_txt, sizeof(val_txt), "%u / 255", brightness_);
-        lv_label_set_text(brightness_value_label_, val_txt);
+        if (brightness_value_label_) {
+            char val_txt[24];
+            snprintf(val_txt, sizeof(val_txt), "%u / 255", brightness_);
+            lv_label_set_text(brightness_value_label_, val_txt);
+        }
     }
 }
 
@@ -535,6 +522,9 @@ void NovaDisplay::SetIconColorMode(uint8_t mode) {
 }
 
 lv_color_t NovaDisplay::GetAppIconColor(int index, IconKind kind) {
+    if (ui_theme_mode_ == UI_THEME_EPAPER) {
+        return C_TEXT;
+    }
     if (icon_color_mode_ == ICON_COLOR_THEME) {
         return C_CYAN;
     }

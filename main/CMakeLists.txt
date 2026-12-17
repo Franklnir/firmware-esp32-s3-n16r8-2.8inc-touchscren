@@ -1049,6 +1049,9 @@ if(CONFIG_BOARD_TYPE_ESP32S3_CAM_ST7789 OR CONFIG_BOARD_TYPE_LCDWIKI_ES3C28P)
         "chronchi/display/chronchi_display_screens.cpp"
         "chronchi/display/chronchi_display_theme.cpp"
         "chronchi/display/chronchi_display_updates.cpp"
+        "chronchi/display/chronchi_display_apps.cpp"
+        "chronchi/display/chronchi_display_settings.cpp"
+        "chronchi/assets/chronos_icons.c"
         "chronchi/chronchi_alert.cpp"
     )
     if(CONFIG_BT_ENABLED)

@@ -17,10 +17,16 @@ void LcdDisplay::CreateWifiModal() {
     LvglTheme* lvgl_theme = static_cast<LvglTheme*>(current_theme_);
     auto text_font = lvgl_theme ? lvgl_theme->text_font()->font() : &lv_font_montserrat_14;
 
+    const auto eff = GetEffectiveUiThemeColors(0x0B1220, 0x18181B, 0x2563EB, 0x38BDF8,
+                                               header_icon_color_);
+    int w_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0
+              : (eff.mode == UI_THEME_MODE_EPAPER)     ? 2
+                                                       : 6;
+
     // 1. Semi-transparent Backdrop
     wifi_modal_backdrop_ = lv_obj_create(screen);
     lv_obj_set_size(wifi_modal_backdrop_, LV_HOR_RES, LV_VER_RES);
-    lv_obj_set_style_bg_color(wifi_modal_backdrop_, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(wifi_modal_backdrop_, lv_color_hex(eff.bar_color), 0);
     lv_obj_set_style_bg_opa(wifi_modal_backdrop_, LV_OPA_70, 0);
     lv_obj_set_style_border_width(wifi_modal_backdrop_, 0, 0);
     lv_obj_set_style_radius(wifi_modal_backdrop_, 0, 0);
@@ -44,11 +50,9 @@ void LcdDisplay::CreateWifiModal() {
     wifi_modal_ = lv_obj_create(screen);
     lv_obj_set_size(wifi_modal_, modal_w, modal_h);
     lv_obj_align(wifi_modal_, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_style_bg_color(wifi_modal_, lv_color_hex(0x18181B), 0);  // Zinc 900
+    StyleLcdCardSurface(wifi_modal_, eff.mode, lv_color_hex(eff.panel_color),
+                        lv_color_hex(eff.border_color), 12, false);
     lv_obj_set_style_bg_opa(wifi_modal_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(wifi_modal_, 2, 0);
-    lv_obj_set_style_border_color(wifi_modal_, lv_color_hex(0x2563EB), 0);  // Vibrant Blue Border
-    lv_obj_set_style_radius(wifi_modal_, 12, 0);
     lv_obj_set_style_pad_all(wifi_modal_, 4, 0);
     lv_obj_clear_flag(wifi_modal_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(wifi_modal_, LV_OBJ_FLAG_HIDDEN);
@@ -79,11 +83,11 @@ void LcdDisplay::CreateWifiModal() {
     lv_obj_t* h_icon = lv_label_create(title_box);
     lv_obj_set_style_text_font(h_icon, &BUILTIN_ICON_FONT, 0);
     lv_label_set_text(h_icon, MATERIAL_SYMBOLS_WIFI);
-    lv_obj_set_style_text_color(h_icon, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_style_text_color(h_icon, lv_color_hex(eff.accent_color), 0);
 
     lv_obj_t* h_title = lv_label_create(title_box);
     lv_obj_set_style_text_font(h_title, text_font, 0);
-    lv_obj_set_style_text_color(h_title, lv_color_white(), 0);
+    lv_obj_set_style_text_color(h_title, lv_color_hex(eff.text_color), 0);
     lv_label_set_text(h_title, "Pilih Wi-Fi");
 
     // Action button container: Refresh and Close
@@ -99,13 +103,13 @@ void LcdDisplay::CreateWifiModal() {
 
     wifi_ref_btn_ = lv_button_create(h_btns);
     lv_obj_set_size(wifi_ref_btn_, 32, 28);
-    lv_obj_set_style_radius(wifi_ref_btn_, 6, 0);
-    lv_obj_set_style_bg_color(wifi_ref_btn_, lv_color_hex(0x27272A), 0);
+    lv_obj_set_style_radius(wifi_ref_btn_, w_r, 0);
+    lv_obj_set_style_bg_color(wifi_ref_btn_, lv_color_hex(eff.panel2_color), 0);
     lv_obj_set_style_pad_all(wifi_ref_btn_, 0, 0);
     lv_obj_t* ref_lbl = lv_label_create(wifi_ref_btn_);
     lv_obj_set_style_text_font(ref_lbl, &BUILTIN_ICON_FONT, 0);
     lv_label_set_text(ref_lbl, MATERIAL_SYMBOLS_REFRESH);
-    lv_obj_set_style_text_color(ref_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_style_text_color(ref_lbl, lv_color_hex(eff.accent_color), 0);
     lv_obj_center(ref_lbl);
     lv_obj_add_event_cb(
         wifi_ref_btn_,
@@ -117,13 +121,13 @@ void LcdDisplay::CreateWifiModal() {
 
     lv_obj_t* close_btn = lv_button_create(h_btns);
     lv_obj_set_size(close_btn, 32, 28);
-    lv_obj_set_style_radius(close_btn, 6, 0);
-    lv_obj_set_style_bg_color(close_btn, lv_color_hex(0x3F3F46), 0);
+    lv_obj_set_style_radius(close_btn, w_r, 0);
+    lv_obj_set_style_bg_color(close_btn, lv_color_hex(eff.panel2_color), 0);
     lv_obj_set_style_pad_all(close_btn, 0, 0);
     lv_obj_t* close_lbl = lv_label_create(close_btn);
     lv_obj_set_style_text_font(close_lbl, &BUILTIN_ICON_FONT, 0);
     lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
-    lv_obj_set_style_text_color(close_lbl, lv_color_hex(0xEF4444), 0);
+    lv_obj_set_style_text_color(close_lbl, lv_color_hex(0xDC2626), 0);
     lv_obj_center(close_lbl);
     lv_obj_add_event_cb(
         close_btn,
@@ -144,7 +148,7 @@ void LcdDisplay::CreateWifiModal() {
 
     wifi_scan_status_label_ = lv_label_create(wifi_list_view_);
     lv_obj_set_style_text_font(wifi_scan_status_label_, text_font, 0);
-    lv_obj_set_style_text_color(wifi_scan_status_label_, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_style_text_color(wifi_scan_status_label_, lv_color_hex(eff.muted_color), 0);
     lv_label_set_text(wifi_scan_status_label_, "Memindai Wi-Fi di sekitar...");
     lv_obj_align(wifi_scan_status_label_, LV_ALIGN_TOP_LEFT, 4, 2);
 
@@ -184,13 +188,13 @@ void LcdDisplay::CreateWifiModal() {
 
     lv_obj_t* back_btn = lv_button_create(pwd_sub);
     lv_obj_set_size(back_btn, 28, 24);
-    lv_obj_set_style_radius(back_btn, 6, 0);
-    lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x27272A), 0);
+    lv_obj_set_style_radius(back_btn, w_r, 0);
+    lv_obj_set_style_bg_color(back_btn, lv_color_hex(eff.panel2_color), 0);
     lv_obj_set_style_pad_all(back_btn, 0, 0);
     lv_obj_t* back_lbl = lv_label_create(back_btn);
     lv_obj_set_style_text_font(back_lbl, &BUILTIN_ICON_FONT, 0);
     lv_label_set_text(back_lbl, MATERIAL_SYMBOLS_ARROW_BACK);
-    lv_obj_set_style_text_color(back_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_style_text_color(back_lbl, lv_color_hex(eff.accent_color), 0);
     lv_obj_center(back_lbl);
     lv_obj_add_event_cb(
         back_btn,
@@ -203,7 +207,7 @@ void LcdDisplay::CreateWifiModal() {
 
     wifi_pwd_ssid_label_ = lv_label_create(pwd_sub);
     lv_obj_set_style_text_font(wifi_pwd_ssid_label_, text_font, 0);
-    lv_obj_set_style_text_color(wifi_pwd_ssid_label_, lv_color_hex(0xFDE047), 0);
+    lv_obj_set_style_text_color(wifi_pwd_ssid_label_, lv_color_hex(eff.accent_color), 0);
     lv_obj_set_width(wifi_pwd_ssid_label_, view_w - 40);
     lv_label_set_long_mode(wifi_pwd_ssid_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_label_set_text(wifi_pwd_ssid_label_, "SSID: -");
@@ -228,18 +232,18 @@ void LcdDisplay::CreateWifiModal() {
     // User requested password to be visible!
     wifi_pwd_visible_ = true;
     lv_textarea_set_password_mode(wifi_pwd_ta_, !wifi_pwd_visible_);
-    lv_obj_set_style_bg_color(wifi_pwd_ta_, lv_color_hex(0x27272A), 0);
-    lv_obj_set_style_text_color(wifi_pwd_ta_, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(wifi_pwd_ta_, lv_color_hex(eff.panel2_color), 0);
+    lv_obj_set_style_text_color(wifi_pwd_ta_, lv_color_hex(eff.text_color), 0);
     lv_obj_set_style_border_width(wifi_pwd_ta_, 1, 0);
-    lv_obj_set_style_border_color(wifi_pwd_ta_, lv_color_hex(0x3B82F6), 0);
-    lv_obj_set_style_radius(wifi_pwd_ta_, 6, 0);
+    lv_obj_set_style_border_color(wifi_pwd_ta_, lv_color_hex(eff.border_color), 0);
+    lv_obj_set_style_radius(wifi_pwd_ta_, w_r, 0);
     lv_obj_set_style_pad_all(wifi_pwd_ta_, is_land ? 3 : 6, 0);
 
     // Eye toggle button (intip sandi)
     wifi_pwd_eye_btn_ = lv_button_create(input_row);
     lv_obj_set_size(wifi_pwd_eye_btn_, is_land ? 28 : 38, is_land ? 26 : 34);
-    lv_obj_set_style_radius(wifi_pwd_eye_btn_, 6, 0);
-    lv_obj_set_style_bg_color(wifi_pwd_eye_btn_, lv_color_hex(0x3F3F46), 0);
+    lv_obj_set_style_radius(wifi_pwd_eye_btn_, w_r, 0);
+    lv_obj_set_style_bg_color(wifi_pwd_eye_btn_, lv_color_hex(eff.panel2_color), 0);
     lv_obj_set_style_pad_all(wifi_pwd_eye_btn_, 0, 0);
     wifi_pwd_eye_icon_ = lv_label_create(wifi_pwd_eye_btn_);
     lv_obj_set_style_text_font(wifi_pwd_eye_icon_, &BUILTIN_ICON_FONT, 0);
@@ -285,11 +289,12 @@ void LcdDisplay::CreateWifiModal() {
 
     lv_obj_t* cancel_btn = lv_button_create(btn_parent);
     lv_obj_set_size(cancel_btn, is_land ? 52 : 80, is_land ? 26 : 28);
-    lv_obj_set_style_radius(cancel_btn, 6, 0);
-    lv_obj_set_style_bg_color(cancel_btn, lv_color_hex(0x3F3F46), 0);
+    lv_obj_set_style_radius(cancel_btn, w_r, 0);
+    lv_obj_set_style_bg_color(cancel_btn, lv_color_hex(eff.panel2_color), 0);
     lv_obj_set_style_pad_all(cancel_btn, 0, 0);
     lv_obj_t* c_lbl = lv_label_create(cancel_btn);
     lv_obj_set_style_text_font(c_lbl, text_font, 0);
+    lv_obj_set_style_text_color(c_lbl, lv_color_hex(eff.text_color), 0);
     lv_label_set_text(c_lbl, "Batal");
     lv_obj_center(c_lbl);
     lv_obj_add_event_cb(
@@ -303,11 +308,12 @@ void LcdDisplay::CreateWifiModal() {
 
     lv_obj_t* conn_btn = lv_button_create(btn_parent);
     lv_obj_set_size(conn_btn, is_land ? 72 : 138, is_land ? 26 : 28);
-    lv_obj_set_style_radius(conn_btn, 6, 0);
+    lv_obj_set_style_radius(conn_btn, w_r, 0);
     lv_obj_set_style_bg_color(conn_btn, lv_color_hex(0x16A34A), 0);  // Green Connect
     lv_obj_set_style_pad_all(conn_btn, 0, 0);
     lv_obj_t* conn_lbl = lv_label_create(conn_btn);
     lv_obj_set_style_text_font(conn_lbl, text_font, 0);
+    lv_obj_set_style_text_color(conn_lbl, lv_color_white(), 0);
     lv_label_set_text(conn_lbl, is_land ? "Konek" : "Hubungkan");
     lv_obj_center(conn_lbl);
     lv_obj_add_event_cb(
@@ -345,7 +351,7 @@ void LcdDisplay::CreateWifiModal() {
     wifi_connecting_view_ = lv_obj_create(wifi_modal_);
     lv_obj_set_size(wifi_connecting_view_, view_w, modal_h - 44);
     lv_obj_align(wifi_connecting_view_, LV_ALIGN_TOP_MID, 0, 34);
-    lv_obj_set_style_bg_color(wifi_connecting_view_, lv_color_hex(0x18181B), 0);
+    lv_obj_set_style_bg_color(wifi_connecting_view_, lv_color_hex(eff.panel_color), 0);
     lv_obj_set_style_border_width(wifi_connecting_view_, 0, 0);
     lv_obj_set_style_pad_all(wifi_connecting_view_, 12, 0);
     lv_obj_set_flex_flow(wifi_connecting_view_, LV_FLEX_FLOW_COLUMN);

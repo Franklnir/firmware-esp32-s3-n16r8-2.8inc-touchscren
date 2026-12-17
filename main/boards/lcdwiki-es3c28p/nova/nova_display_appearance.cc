@@ -14,8 +14,8 @@ void NovaDisplay::BuildAi() {
 
         lv_obj_t* scard = MakePanel(root, 12, 122, 144, 78, C_PANEL, C_BORDER, 10);
         MakeLabel(scard, "STATUS SISTEM", 8, 6, 128, 14, FONT_10, C_MUTED);
-        MakeLabel(scard, "AI Voice siap. Tekan tombol kanan untuk mulai chat suara.", 8, 22, 128,
-                  48, FONT_10, C_AMBER);
+        MakeLabel(scard, "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.", 8, 20, 128,
+                  52, FONT_10, C_AMBER);
 
         // Right Column (x=164, w=144): Large Action Buttons
         lv_obj_t* ai_btn = lv_btn_create(root);
@@ -40,9 +40,9 @@ void NovaDisplay::BuildAi() {
         MakeLabel(card, "Xiaozhi", 52, 10, 145, 24, FONT_16, C_TEXT);
         MakeLabel(card, "Asisten suara AI & musik", 52, 36, 145, 24, FONT_10, C_MUTED);
 
-        MakeLabel(root, "STATUS", 14, 148, 212, 14, FONT_10, C_MUTED);
-        MakeLabel(root, "Mode AI siap. Tekan tombol untuk membuka percakapan suara penuh.", 14, 164,
-                  212, 30, FONT_10, C_AMBER);
+        MakeLabel(root, "STATUS", 14, 146, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(root, "Panggil dan katakan Hi Jason, ingin mengubah nama panggilan silahkan ubah di xiaozhi.me.", 14, 160,
+                  212, 36, FONT_10, C_AMBER);
 
         MakeButton(root, "BUKA ASISTEN SUARA", 12, 200, 216, 36, C_CYAN, C_CYAN, C_BG, FONT_12,
                    OnLaunchAiVoice, this);
@@ -60,14 +60,15 @@ void NovaDisplay::SettingsRow(lv_obj_t* root, int y, const char* name, const cha
                               IconKind icon, lv_color_t accent, Page target) {
     lv_obj_t* row = lv_btn_create(root);
     lv_obj_set_pos(row, 12, y);
-    lv_obj_set_size(row, 216, 31);
-    StyleButton(row, C_PANEL, C_BORDER, 9);
-    MakeIcon(row, icon, 6, 4, accent, 23);
-    lv_obj_t* title = MakeLabel(row, name, 36, 1, 151, 15, FONT_12, C_TEXT);
+    lv_obj_set_size(row, 216, 42);
+    StyleButton(row, C_PANEL, C_BORDER, 10);
+    lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN);
+    MakeIcon(row, icon, 10, 11, accent, 18);
+    lv_obj_t* title = MakeLabel(row, name, 36, 5, 152, 16, FONT_12, C_TEXT);
     lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_obj_t* sub = MakeLabel(row, detail, 36, 16, 151, 13, FONT_10, C_MUTED);
+    lv_obj_t* sub = MakeLabel(row, detail, 36, 22, 152, 14, FONT_10, C_MUTED);
     lv_label_set_long_mode(sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    MakeLabel(row, ">", 193, 5, 15, 19, FONT_14, C_MUTED, LV_TEXT_ALIGN_CENTER);
+    MakeLabel(row, ">", 194, 12, 14, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_user_data(row, (void*)(intptr_t)target);
     lv_obj_add_event_cb(row, OnNavClicked, LV_EVENT_CLICKED, this);
 }
@@ -103,20 +104,21 @@ void NovaDisplay::BuildSettings() {
             lv_obj_set_pos(row, x, y);
             lv_obj_set_size(row, w, h);
             StyleButton(row, C_PANEL, C_BORDER, 8);
-            MakeIcon(row, it.icon, 6, 6, it.accent, 22);
-            lv_obj_t* title = MakeLabel(row, it.name, 32, 3, w - 50, 16, FONT_12, C_TEXT);
+            lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN);
+            MakeIcon(row, it.icon, 7, 10, it.accent, 18);
+            lv_obj_t* title = MakeLabel(row, it.name, 30, 4, w - 46, 16, FONT_12, C_TEXT);
             lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            lv_obj_t* sub = MakeLabel(row, it.detail, 32, 19, w - 50, 14, FONT_10, C_MUTED);
+            lv_obj_t* sub = MakeLabel(row, it.detail, 30, 21, w - 46, 14, FONT_10, C_MUTED);
             lv_label_set_long_mode(sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            MakeLabel(row, ">", w - 16, 8, 12, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
+            MakeLabel(row, ">", w - 16, 11, 12, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
             lv_obj_set_user_data(row, (void*)(intptr_t)it.target);
             lv_obj_add_event_cb(row, OnNavClicked, LV_EVENT_CLICKED, this);
         };
 
         for (int i = 0; i < 4; ++i) {
-            int y = 36 + i * 42;
-            make_col_row(10, y, 146, 38, kLeftItems[i]);
-            make_col_row(164, y, 146, 38, kRightItems[i]);
+            int y = 36 + i * 43;
+            make_col_row(10, y, 146, 40, kLeftItems[i]);
+            make_col_row(164, y, 146, 40, kRightItems[i]);
         }
     } else {
         // === PORTRAIT LAYOUT (240x320) ===
@@ -134,16 +136,16 @@ void NovaDisplay::BuildSettings() {
 
         SettingsRow(list, 24, "Tampilan", "Kecerahan layar", ICON_BRIGHTNESS, C_AMBER,
                     PAGE_DISPLAY);
-        SettingsRow(list, 58, "Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI);
-        SettingsRow(list, 92, "Audio & suara", "Volume, mute, haptik", ICON_AUDIO, C_AMBER,
+        SettingsRow(list, 72, "Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI);
+        SettingsRow(list, 120, "Audio & suara", "Volume, mute, haptik", ICON_AUDIO, C_AMBER,
                     PAGE_AUDIO);
-        SettingsRow(list, 126, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET,
+        SettingsRow(list, 168, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET,
                     PAGE_FILES);
-        SettingsRow(list, 160, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
+        SettingsRow(list, 216, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
                     PAGE_BATTERY);
-        SettingsRow(list, 194, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN,
+        SettingsRow(list, 264, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN,
                     PAGE_REGION);
-        SettingsRow(list, 228, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET,
+        SettingsRow(list, 312, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET,
                     PAGE_SYSTEM);
     }
 
@@ -225,11 +227,49 @@ void NovaDisplay::BuildDisplay() {
         self->BuildDisplay();
     };
 
+    bool theme_locked = (ui_theme_mode_ != UI_THEME_CUSTOM);
+
+    auto on_theme_mode_click = [](lv_event_t* e) {
+        if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+            return;
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (!self)
+            return;
+        lv_obj_t* target = (lv_obj_t*)lv_event_get_target(e);
+        lv_obj_t* p_list = lv_obj_get_parent(target);
+        if (p_list)
+            self->display_scroll_y_ = lv_obj_get_scroll_y(p_list);
+        int m = (int)(intptr_t)lv_obj_get_user_data(target);
+        if (self->callbacks_.trigger_click)
+            self->callbacks_.trigger_click();
+        self->ApplyUiThemeMode((uint8_t)m, true);
+    };
+
+    auto lock_cust_tree = [](lv_obj_t* container, uint32_t start_idx, uint32_t end_idx) {
+        auto lock_node = [](auto&& self_fn, lv_obj_t* node) -> void {
+            if (!node)
+                return;
+            lv_obj_clear_flag(node, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+            lv_obj_add_state(node, LV_STATE_DISABLED);
+            uint32_t cnt = lv_obj_get_child_cnt(node);
+            for (uint32_t i = 0; i < cnt; ++i) {
+                self_fn(self_fn, lv_obj_get_child(node, i));
+            }
+        };
+        for (uint32_t i = start_idx; i < end_idx; ++i) {
+            lv_obj_t* ch = lv_obj_get_child(container, i);
+            if (!ch)
+                continue;
+            lv_obj_set_style_opa(ch, LV_OPA_40, LV_PART_MAIN);
+            lock_node(lock_node, ch);
+        }
+    };
+
     auto make_level_button = [&](lv_obj_t* p, const char* label, int x, int y, int w, int h,
                                  bool active, lv_event_cb_t cb, int val) {
         lv_color_t fill = active ? C_CYAN : C_PANEL;
-        lv_color_t border = active ? C_CYAN : C_BORDER;
-        lv_color_t txt_col = active ? C_BG : C_TEXT;
+        lv_color_t border = active ? ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : C_CYAN) : C_BORDER;
+        lv_color_t txt_col = active ? ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG) : C_TEXT;
         lv_obj_t* btn = MakeButton(p, label, x, y, w, h, fill, border, txt_col, FONT_10, cb, this);
         lv_obj_set_user_data(btn, (void*)(intptr_t)val);
         lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
@@ -239,6 +279,14 @@ void NovaDisplay::BuildDisplay() {
         }
         return btn;
     };
+
+    int box_r_land = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
+                     : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
+                                                               : 6;
+    int box_r_port = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
+                     : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
+                                                               : 8;
+    int box_bw = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1;
 
     if (width_ > 240) {
         // === RESPONSIVE LANDSCAPE LAYOUT (320x240) ===
@@ -294,7 +342,7 @@ void NovaDisplay::BuildDisplay() {
 
         MakeLabel(root, "IPS Color Engine", 8, 168, 146, 14, FONT_10, C_MUTED);
 
-        // Right Column (x=160, w=152): Vertical Scrollview for all theme & font controls
+        // Right Column (x=158, w=158): Vertical Scrollview for theme mode & customizer
         lv_obj_t* right_list = lv_obj_create(root);
         lv_obj_set_pos(right_list, 158, 36);
         lv_obj_set_size(right_list, 158, height_ - 68);
@@ -305,18 +353,36 @@ void NovaDisplay::BuildDisplay() {
         lv_obj_set_scrollbar_mode(right_list, LV_SCROLLBAR_MODE_ACTIVE);
         lv_obj_set_scroll_dir(right_list, LV_DIR_VER);
 
+        // 0. Theme Mode Selector (Kustom / E-Paper / NeoBrutalism / Glassmorphism)
+        MakeLabel(right_list, "TEMA TAMPILAN", 2, 2, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "KUSTOM", 2, 18, 72, 24, ui_theme_mode_ == UI_THEME_CUSTOM,
+                          on_theme_mode_click, UI_THEME_CUSTOM);
+        make_level_button(right_list, "E-PAPER", 78, 18, 72, 24, ui_theme_mode_ == UI_THEME_EPAPER,
+                          on_theme_mode_click, UI_THEME_EPAPER);
+        make_level_button(right_list, "NEOBRUTAL", 2, 46, 72, 24,
+                          ui_theme_mode_ == UI_THEME_NEOBRUTALISM, on_theme_mode_click,
+                          UI_THEME_NEOBRUTALISM);
+        make_level_button(right_list, "GLASS", 78, 46, 72, 24, ui_theme_mode_ == UI_THEME_GLASS,
+                          on_theme_mode_click, UI_THEME_GLASS);
+        MakeLabel(right_list,
+                  theme_locked ? "Kustomisasi terkunci" : "Mode kustom aktif",
+                  2, 74, 148, 14, FONT_10, theme_locked ? C_RED : C_MINT);
+
+        constexpr int kLandOff = 92;
+        uint32_t land_lock_start = lv_obj_get_child_cnt(right_list);
+
         // 1. Theme Accent Colors
-        MakeLabel(right_list, "TEMA AKSEN (10 WARNA)", 2, 2, 148, 14, FONT_10, C_MUTED);
+        MakeLabel(right_list, "TEMA AKSEN (10 WARNA)", 2, 2 + kLandOff, 148, 14, FONT_10, C_MUTED);
         lv_obj_t* pal_box = lv_obj_create(right_list);
-        lv_obj_set_pos(pal_box, 2, 16);
+        lv_obj_set_pos(pal_box, 2, 16 + kLandOff);
         lv_obj_set_size(pal_box, 148, 28);
         lv_obj_set_flex_flow(pal_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(pal_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(pal_box, C_PANEL, 0);
         lv_obj_set_style_border_color(pal_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(pal_box, 1, 0);
-        lv_obj_set_style_radius(pal_box, 6, 0);
+        lv_obj_set_style_border_width(pal_box, box_bw, 0);
+        lv_obj_set_style_radius(pal_box, box_r_land, 0);
         lv_obj_set_style_pad_all(pal_box, 2, 0);
         lv_obj_set_style_pad_column(pal_box, 4, 0);
         lv_obj_set_scroll_dir(pal_box, LV_DIR_HOR);
@@ -339,7 +405,7 @@ void NovaDisplay::BuildDisplay() {
                 (lv_color_to_int(C_CYAN) == lv_color_to_int(lv_color_hex(themes[i].accent_color)));
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(
-                dot, is_active ? lv_color_white() : lv_color_hex(themes[i].border_color), 0);
+                dot, is_active ? C_TEXT : lv_color_hex(themes[i].border_color), 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -374,17 +440,17 @@ void NovaDisplay::BuildDisplay() {
         }
 
         // 2. Background Colors
-        MakeLabel(right_list, "WARNA LATAR (25 PILIHAN)", 2, 48, 148, 14, FONT_10, C_MUTED);
+        MakeLabel(right_list, "WARNA LATAR (25 PILIHAN)", 2, 48 + kLandOff, 148, 14, FONT_10, C_MUTED);
         lv_obj_t* bg_box = lv_obj_create(right_list);
-        lv_obj_set_pos(bg_box, 2, 62);
+        lv_obj_set_pos(bg_box, 2, 62 + kLandOff);
         lv_obj_set_size(bg_box, 148, 28);
         lv_obj_set_flex_flow(bg_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(bg_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(bg_box, C_PANEL, 0);
         lv_obj_set_style_border_color(bg_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(bg_box, 1, 0);
-        lv_obj_set_style_radius(bg_box, 6, 0);
+        lv_obj_set_style_border_width(bg_box, box_bw, 0);
+        lv_obj_set_style_radius(bg_box, box_r_land, 0);
         lv_obj_set_style_pad_all(bg_box, 2, 0);
         lv_obj_set_style_pad_column(bg_box, 4, 0);
         lv_obj_set_scroll_dir(bg_box, LV_DIR_HOR);
@@ -406,7 +472,7 @@ void NovaDisplay::BuildDisplay() {
             bool is_active = (cur_bg && std::string(cur_bg->id) == bgs[i].id);
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(dot,
-                                          is_active ? lv_color_white() : lv_color_hex(0x475569), 0);
+                                          is_active ? C_TEXT : C_BORDER, 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -441,7 +507,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 RGB LATAR", 2, 94, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "🎨 RGB LATAR", 2, 94 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -452,17 +518,17 @@ void NovaDisplay::BuildDisplay() {
             this);
 
         // 3. Text Colors (Full Palette)
-        MakeLabel(right_list, "WARNA TEKS (31 PILIHAN)", 2, 120, 148, 14, FONT_10, C_MUTED);
+        MakeLabel(right_list, "WARNA TEKS (31 PILIHAN)", 2, 120 + kLandOff, 148, 14, FONT_10, C_MUTED);
         lv_obj_t* tc_box = lv_obj_create(right_list);
-        lv_obj_set_pos(tc_box, 2, 134);
+        lv_obj_set_pos(tc_box, 2, 134 + kLandOff);
         lv_obj_set_size(tc_box, 148, 28);
         lv_obj_set_flex_flow(tc_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(tc_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(tc_box, C_PANEL, 0);
         lv_obj_set_style_border_color(tc_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(tc_box, 1, 0);
-        lv_obj_set_style_radius(tc_box, 6, 0);
+        lv_obj_set_style_border_width(tc_box, box_bw, 0);
+        lv_obj_set_style_radius(tc_box, box_r_land, 0);
         lv_obj_set_style_pad_all(tc_box, 2, 0);
         lv_obj_set_style_pad_column(tc_box, 4, 0);
         lv_obj_set_scroll_dir(tc_box, LV_DIR_HOR);
@@ -484,7 +550,7 @@ void NovaDisplay::BuildDisplay() {
             bool is_active = (cur_tc && std::string(cur_tc->id) == tcs[i].id);
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(dot,
-                                          is_active ? lv_color_white() : lv_color_hex(0x475569), 0);
+                                          is_active ? C_TEXT : C_BORDER, 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -528,7 +594,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 RGB TEKS", 2, 166, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "🎨 RGB TEKS", 2, 166 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -539,58 +605,58 @@ void NovaDisplay::BuildDisplay() {
             this);
 
         // 4. Text Weight (Ketebalan Teks)
-        MakeLabel(right_list, "KETEBALAN TEKS", 2, 192, 148, 14, FONT_10, C_MUTED);
-        make_level_button(right_list, "NORM", 2, 206, 35, 22, cur_weight == 0, on_weight_click, 0);
-        make_level_button(right_list, "MDM", 39, 206, 35, 22, cur_weight == 1, on_weight_click, 1);
-        make_level_button(right_list, "BOLD", 76, 206, 36, 22, cur_weight == 2, on_weight_click, 2);
-        make_level_button(right_list, "XTRA", 114, 206, 36, 22, cur_weight == 3, on_weight_click,
+        MakeLabel(right_list, "KETEBALAN TEKS", 2, 192 + kLandOff, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "NORM", 2, 206 + kLandOff, 35, 22, cur_weight == 0, on_weight_click, 0);
+        make_level_button(right_list, "MDM", 39, 206 + kLandOff, 35, 22, cur_weight == 1, on_weight_click, 1);
+        make_level_button(right_list, "BOLD", 76, 206 + kLandOff, 36, 22, cur_weight == 2, on_weight_click, 2);
+        make_level_button(right_list, "XTRA", 114, 206 + kLandOff, 36, 22, cur_weight == 3, on_weight_click,
                           3);
 
         // 5. Contrast (Kontras Tampilan)
-        MakeLabel(right_list, "KONTRAS TAMPILAN", 2, 232, 148, 14, FONT_10, C_MUTED);
-        make_level_button(right_list, "LMBT", 2, 246, 35, 22, cur_contrast == 0, on_contrast_click,
+        MakeLabel(right_list, "KONTRAS TAMPILAN", 2, 232 + kLandOff, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "LMBT", 2, 246 + kLandOff, 35, 22, cur_contrast == 0, on_contrast_click,
                           0);
-        make_level_button(right_list, "NORM", 39, 246, 35, 22, cur_contrast == 1, on_contrast_click,
+        make_level_button(right_list, "NORM", 39, 246 + kLandOff, 35, 22, cur_contrast == 1, on_contrast_click,
                           1);
-        make_level_button(right_list, "TNGI", 76, 246, 36, 22, cur_contrast == 2, on_contrast_click,
+        make_level_button(right_list, "TNGI", 76, 246 + kLandOff, 36, 22, cur_contrast == 2, on_contrast_click,
                           2);
-        make_level_button(right_list, "EKST", 114, 246, 36, 22, cur_contrast == 3,
+        make_level_button(right_list, "EKST", 114, 246 + kLandOff, 36, 22, cur_contrast == 3,
                           on_contrast_click, 3);
 
         // 6. Sharpness (Ketajaman Aksen Tema)
-        MakeLabel(right_list, "KETAJAMAN WARNA", 2, 272, 148, 14, FONT_10, C_MUTED);
-        make_level_button(right_list, "HLUS", 2, 286, 35, 22, cur_sharpness == 0,
+        MakeLabel(right_list, "KETAJAMAN WARNA", 2, 272 + kLandOff, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "HLUS", 2, 286 + kLandOff, 35, 22, cur_sharpness == 0,
                           on_sharpness_click, 0);
-        make_level_button(right_list, "STND", 39, 286, 35, 22, cur_sharpness == 1,
+        make_level_button(right_list, "STND", 39, 286 + kLandOff, 35, 22, cur_sharpness == 1,
                           on_sharpness_click, 1);
-        make_level_button(right_list, "TAJM", 76, 286, 36, 22, cur_sharpness == 2,
+        make_level_button(right_list, "TAJM", 76, 286 + kLandOff, 36, 22, cur_sharpness == 2,
                           on_sharpness_click, 2);
-        make_level_button(right_list, "EKST", 114, 286, 36, 22, cur_sharpness == 3,
+        make_level_button(right_list, "EKST", 114, 286 + kLandOff, 36, 22, cur_sharpness == 3,
                           on_sharpness_click, 3);
 
         // 7. Icon Color Mode (Warna Ikon Aplikasi)
-        MakeLabel(right_list, "WARNA IKON APLIKASI", 2, 312, 148, 14, FONT_10, C_MUTED);
-        make_level_button(right_list, "CMPR", 2, 326, 46, 22, icon_color_mode_ == ICON_COLOR_MIXED,
+        MakeLabel(right_list, "WARNA IKON APLIKASI", 2, 312 + kLandOff, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "CMPR", 2, 326 + kLandOff, 46, 22, icon_color_mode_ == ICON_COLOR_MIXED,
                           on_icon_mode_click, ICON_COLOR_MIXED);
-        make_level_button(right_list, "ACAK", 51, 326, 46, 22,
+        make_level_button(right_list, "ACAK", 51, 326 + kLandOff, 46, 22,
                           icon_color_mode_ == ICON_COLOR_RANDOM, on_icon_mode_click,
                           ICON_COLOR_RANDOM);
-        make_level_button(right_list, "TEMA", 100, 326, 46, 22,
+        make_level_button(right_list, "TEMA", 100, 326 + kLandOff, 46, 22,
                           icon_color_mode_ == ICON_COLOR_THEME, on_icon_mode_click,
                           ICON_COLOR_THEME);
 
         // 8. Header Icon Color (Warna Ikon Header Status Bar)
-        MakeLabel(right_list, "WARNA IKON HEADER", 2, 352, 148, 14, FONT_10, C_MUTED);
+        MakeLabel(right_list, "WARNA IKON HEADER", 2, 352 + kLandOff, 148, 14, FONT_10, C_MUTED);
         lv_obj_t* hdr_box = lv_obj_create(right_list);
-        lv_obj_set_pos(hdr_box, 2, 366);
+        lv_obj_set_pos(hdr_box, 2, 366 + kLandOff);
         lv_obj_set_size(hdr_box, 148, 30);
         lv_obj_set_flex_flow(hdr_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(hdr_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(hdr_box, C_PANEL, 0);
         lv_obj_set_style_border_color(hdr_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(hdr_box, 1, 0);
-        lv_obj_set_style_radius(hdr_box, 6, 0);
+        lv_obj_set_style_border_width(hdr_box, box_bw, 0);
+        lv_obj_set_style_radius(hdr_box, box_r_land, 0);
         lv_obj_set_style_pad_all(hdr_box, 2, 0);
         lv_obj_set_style_pad_column(hdr_box, 4, 0);
         lv_obj_set_scroll_dir(hdr_box, LV_DIR_HOR);
@@ -650,7 +716,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 POPUP PALET HEADER", 2, 402, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "🎨 POPUP PALET HEADER", 2, 402 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -659,6 +725,10 @@ void NovaDisplay::BuildDisplay() {
                     self->ShowHeaderColorModal();
             },
             this);
+
+        if (theme_locked) {
+            lock_cust_tree(right_list, land_lock_start, lv_obj_get_child_cnt(right_list));
+        }
 
         lv_obj_add_event_cb(
             right_list,
@@ -775,19 +845,38 @@ void NovaDisplay::BuildDisplay() {
             },
             this);
 
+        // Section 0: Theme Mode Selector (right below Brightness)
+        MakeLabel(list, "TEMA TAMPILAN", 14, 172, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "KUSTOM", 12, 188, 104, 30, ui_theme_mode_ == UI_THEME_CUSTOM,
+                          on_theme_mode_click, UI_THEME_CUSTOM);
+        make_level_button(list, "E-PAPER", 124, 188, 104, 30, ui_theme_mode_ == UI_THEME_EPAPER,
+                          on_theme_mode_click, UI_THEME_EPAPER);
+        make_level_button(list, "NEOBRUTALISM", 12, 224, 104, 30,
+                          ui_theme_mode_ == UI_THEME_NEOBRUTALISM, on_theme_mode_click,
+                          UI_THEME_NEOBRUTALISM);
+        make_level_button(list, "GLASSMORPHISM", 124, 224, 104, 30,
+                          ui_theme_mode_ == UI_THEME_GLASS, on_theme_mode_click,
+                          UI_THEME_GLASS);
+        MakeLabel(list,
+                  theme_locked ? "Kustomisasi warna dikunci tema" : "Mode Kustom aktif: bebas atur warna",
+                  14, 258, 212, 14, FONT_10, theme_locked ? C_RED : C_MINT);
+
+        constexpr int kPortOff = 108;
+        uint32_t port_lock_start = lv_obj_get_child_cnt(list);
+
         // Section 1: Synchronized Theme Accent Colors (10 Themes)
-        MakeLabel(list, "TEMA WARNA SINKRON (AKSEN)", 14, 172, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(list, "TEMA WARNA SINKRON (AKSEN)", 14, 172 + kPortOff, 212, 14, FONT_10, C_MUTED);
 
         lv_obj_t* pal_box = lv_obj_create(list);
-        lv_obj_set_pos(pal_box, 12, 188);
+        lv_obj_set_pos(pal_box, 12, 188 + kPortOff);
         lv_obj_set_size(pal_box, 216, 34);
         lv_obj_set_flex_flow(pal_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(pal_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(pal_box, C_PANEL, 0);
         lv_obj_set_style_border_color(pal_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(pal_box, 1, 0);
-        lv_obj_set_style_radius(pal_box, 8, 0);
+        lv_obj_set_style_border_width(pal_box, box_bw, 0);
+        lv_obj_set_style_radius(pal_box, box_r_port, 0);
         lv_obj_set_style_pad_all(pal_box, 3, 0);
         lv_obj_set_style_pad_column(pal_box, 6, 0);
         lv_obj_set_scroll_dir(pal_box, LV_DIR_HOR);
@@ -810,7 +899,7 @@ void NovaDisplay::BuildDisplay() {
                 (lv_color_to_int(C_CYAN) == lv_color_to_int(lv_color_hex(themes[i].accent_color)));
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(
-                dot, is_active ? lv_color_white() : lv_color_hex(themes[i].border_color), 0);
+                dot, is_active ? C_TEXT : lv_color_hex(themes[i].border_color), 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -846,18 +935,18 @@ void NovaDisplay::BuildDisplay() {
         }
 
         // Section 2: Custom Background Colors (25 Choices)
-        MakeLabel(list, "WARNA BACKGROUND (25 PILIHAN)", 14, 228, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(list, "WARNA BACKGROUND (25 PILIHAN)", 14, 228 + kPortOff, 212, 14, FONT_10, C_MUTED);
 
         lv_obj_t* bg_box = lv_obj_create(list);
-        lv_obj_set_pos(bg_box, 12, 244);
+        lv_obj_set_pos(bg_box, 12, 244 + kPortOff);
         lv_obj_set_size(bg_box, 216, 34);
         lv_obj_set_flex_flow(bg_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(bg_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(bg_box, C_PANEL, 0);
         lv_obj_set_style_border_color(bg_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(bg_box, 1, 0);
-        lv_obj_set_style_radius(bg_box, 8, 0);
+        lv_obj_set_style_border_width(bg_box, box_bw, 0);
+        lv_obj_set_style_radius(bg_box, box_r_port, 0);
         lv_obj_set_style_pad_all(bg_box, 3, 0);
         lv_obj_set_style_pad_column(bg_box, 6, 0);
         lv_obj_set_scroll_dir(bg_box, LV_DIR_HOR);
@@ -879,7 +968,7 @@ void NovaDisplay::BuildDisplay() {
             bool is_active = (cur_bg && std::string(cur_bg->id) == bgs[i].id);
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(dot,
-                                          is_active ? lv_color_white() : lv_color_hex(0x475569), 0);
+                                          is_active ? C_TEXT : C_BORDER, 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -916,7 +1005,7 @@ void NovaDisplay::BuildDisplay() {
 
         // Custom RGB Mixer Button for Background
         MakeButton(
-            list, "🎨 ATUR RGB LATAR SENDIRI", 12, 284, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "🎨 ATUR RGB LATAR SENDIRI", 12, 284 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -929,22 +1018,22 @@ void NovaDisplay::BuildDisplay() {
         if (cur_bg) {
             char bg_txt[48];
             snprintf(bg_txt, sizeof(bg_txt), "Latar: %s", cur_bg->display_name);
-            MakeLabel(list, bg_txt, 14, 316, 212, 14, FONT_10, C_CYAN);
+            MakeLabel(list, bg_txt, 14, 316 + kPortOff, 212, 14, FONT_10, C_CYAN);
         }
 
         // Section 3: High Contrast Text Colors (Full 31 Choices)
-        MakeLabel(list, "WARNA TEKS & KONTRAS (31 PILIHAN)", 14, 334, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(list, "WARNA TEKS & KONTRAS (31 PILIHAN)", 14, 334 + kPortOff, 212, 14, FONT_10, C_MUTED);
 
         lv_obj_t* tc_box = lv_obj_create(list);
-        lv_obj_set_pos(tc_box, 12, 350);
+        lv_obj_set_pos(tc_box, 12, 350 + kPortOff);
         lv_obj_set_size(tc_box, 216, 34);
         lv_obj_set_flex_flow(tc_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(tc_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(tc_box, C_PANEL, 0);
         lv_obj_set_style_border_color(tc_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(tc_box, 1, 0);
-        lv_obj_set_style_radius(tc_box, 8, 0);
+        lv_obj_set_style_border_width(tc_box, box_bw, 0);
+        lv_obj_set_style_radius(tc_box, box_r_port, 0);
         lv_obj_set_style_pad_all(tc_box, 3, 0);
         lv_obj_set_style_pad_column(tc_box, 6, 0);
         lv_obj_set_scroll_dir(tc_box, LV_DIR_HOR);
@@ -966,7 +1055,7 @@ void NovaDisplay::BuildDisplay() {
             bool is_active = (cur_tc && std::string(cur_tc->id) == tcs[i].id);
             lv_obj_set_style_border_width(dot, is_active ? 2 : 1, 0);
             lv_obj_set_style_border_color(dot,
-                                          is_active ? lv_color_white() : lv_color_hex(0x475569), 0);
+                                          is_active ? C_TEXT : C_BORDER, 0);
             lv_obj_set_style_pad_all(dot, 0, 0);
             lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
             lv_obj_add_flag(dot, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -1011,7 +1100,7 @@ void NovaDisplay::BuildDisplay() {
 
         // Custom RGB Button for Text Color
         MakeButton(
-            list, "🎨 ATUR RGB TEKS SENDIRI", 12, 388, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "🎨 ATUR RGB TEKS SENDIRI", 12, 388 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1024,58 +1113,58 @@ void NovaDisplay::BuildDisplay() {
         if (cur_tc) {
             char tc_txt[48];
             snprintf(tc_txt, sizeof(tc_txt), "Teks: %s", cur_tc->display_name);
-            MakeLabel(list, tc_txt, 14, 420, 212, 14, FONT_10, C_CYAN);
+            MakeLabel(list, tc_txt, 14, 420 + kPortOff, 212, 14, FONT_10, C_CYAN);
         }
 
         // Section 4: Text Weight (Ketebalan Teks - 4 Level)
-        MakeLabel(list, "KETEBALAN TEKS (FONT WEIGHT)", 14, 440, 212, 14, FONT_10, C_MUTED);
-        make_level_button(list, "NORMAL", 12, 456, 48, 28, cur_weight == 0, on_weight_click, 0);
-        make_level_button(list, "SEDANG", 68, 456, 48, 28, cur_weight == 1, on_weight_click, 1);
-        make_level_button(list, "TEBAL", 124, 456, 48, 28, cur_weight == 2, on_weight_click, 2);
-        make_level_button(list, "EKSTRA", 180, 456, 48, 28, cur_weight == 3, on_weight_click, 3);
+        MakeLabel(list, "KETEBALAN TEKS (FONT WEIGHT)", 14, 440 + kPortOff, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "NORMAL", 12, 456 + kPortOff, 48, 28, cur_weight == 0, on_weight_click, 0);
+        make_level_button(list, "SEDANG", 68, 456 + kPortOff, 48, 28, cur_weight == 1, on_weight_click, 1);
+        make_level_button(list, "TEBAL", 124, 456 + kPortOff, 48, 28, cur_weight == 2, on_weight_click, 2);
+        make_level_button(list, "EKSTRA", 180, 456 + kPortOff, 48, 28, cur_weight == 3, on_weight_click, 3);
 
         // Section 5: Contrast (Kontras Background & Panel - 4 Level)
-        MakeLabel(list, "KONTRAS LATAR & PANEL", 14, 492, 212, 14, FONT_10, C_MUTED);
-        make_level_button(list, "LEMBUT", 12, 508, 48, 28, cur_contrast == 0, on_contrast_click, 0);
-        make_level_button(list, "NORMAL", 68, 508, 48, 28, cur_contrast == 1, on_contrast_click, 1);
-        make_level_button(list, "TINGGI", 124, 508, 48, 28, cur_contrast == 2, on_contrast_click,
+        MakeLabel(list, "KONTRAS LATAR & PANEL", 14, 492 + kPortOff, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "LEMBUT", 12, 508 + kPortOff, 48, 28, cur_contrast == 0, on_contrast_click, 0);
+        make_level_button(list, "NORMAL", 68, 508 + kPortOff, 48, 28, cur_contrast == 1, on_contrast_click, 1);
+        make_level_button(list, "TINGGI", 124, 508 + kPortOff, 48, 28, cur_contrast == 2, on_contrast_click,
                           2);
-        make_level_button(list, "EKSTREM", 180, 508, 48, 28, cur_contrast == 3, on_contrast_click,
+        make_level_button(list, "EKSTREM", 180, 508 + kPortOff, 48, 28, cur_contrast == 3, on_contrast_click,
                           3);
 
         // Section 6: Sharpness (Ketajaman & Saturasi Tema - 4 Level)
-        MakeLabel(list, "KETAJAMAN WARNA TEMA", 14, 544, 212, 14, FONT_10, C_MUTED);
-        make_level_button(list, "HALUS", 12, 560, 48, 28, cur_sharpness == 0, on_sharpness_click,
+        MakeLabel(list, "KETAJAMAN WARNA TEMA", 14, 544 + kPortOff, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "HALUS", 12, 560 + kPortOff, 48, 28, cur_sharpness == 0, on_sharpness_click,
                           0);
-        make_level_button(list, "STANDAR", 68, 560, 48, 28, cur_sharpness == 1, on_sharpness_click,
+        make_level_button(list, "STANDAR", 68, 560 + kPortOff, 48, 28, cur_sharpness == 1, on_sharpness_click,
                           1);
-        make_level_button(list, "TAJAM", 124, 560, 48, 28, cur_sharpness == 2, on_sharpness_click,
+        make_level_button(list, "TAJAM", 124, 560 + kPortOff, 48, 28, cur_sharpness == 2, on_sharpness_click,
                           2);
-        make_level_button(list, "EKSTREM", 180, 560, 48, 28, cur_sharpness == 3, on_sharpness_click,
+        make_level_button(list, "EKSTREM", 180, 560 + kPortOff, 48, 28, cur_sharpness == 3, on_sharpness_click,
                           3);
 
         // Section 7: Icon Color Mode (Warna Ikon Aplikasi)
-        MakeLabel(list, "WARNA IKON APLIKASI", 14, 596, 212, 14, FONT_10, C_MUTED);
-        make_level_button(list, "CAMPURAN", 12, 612, 68, 28, icon_color_mode_ == ICON_COLOR_MIXED,
+        MakeLabel(list, "WARNA IKON APLIKASI", 14, 596 + kPortOff, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "CAMPURAN", 12, 612 + kPortOff, 68, 28, icon_color_mode_ == ICON_COLOR_MIXED,
                           on_icon_mode_click, ICON_COLOR_MIXED);
-        make_level_button(list, "ACAK", 84, 612, 68, 28, icon_color_mode_ == ICON_COLOR_RANDOM,
+        make_level_button(list, "ACAK", 84, 612 + kPortOff, 68, 28, icon_color_mode_ == ICON_COLOR_RANDOM,
                           on_icon_mode_click, ICON_COLOR_RANDOM);
-        make_level_button(list, "TEMA", 156, 612, 68, 28, icon_color_mode_ == ICON_COLOR_THEME,
+        make_level_button(list, "TEMA", 156, 612 + kPortOff, 68, 28, icon_color_mode_ == ICON_COLOR_THEME,
                           on_icon_mode_click, ICON_COLOR_THEME);
 
         // Section 8: Header Icon Color (Warna Ikon Header Status Bar)
-        MakeLabel(list, "WARNA IKON HEADER (STATUS BAR)", 14, 652, 212, 14, FONT_10, C_MUTED);
+        MakeLabel(list, "WARNA IKON HEADER (STATUS BAR)", 14, 652 + kPortOff, 212, 14, FONT_10, C_MUTED);
 
         lv_obj_t* hdr_box = lv_obj_create(list);
-        lv_obj_set_pos(hdr_box, 12, 668);
+        lv_obj_set_pos(hdr_box, 12, 668 + kPortOff);
         lv_obj_set_size(hdr_box, 216, 34);
         lv_obj_set_flex_flow(hdr_box, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(hdr_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_bg_color(hdr_box, C_PANEL, 0);
         lv_obj_set_style_border_color(hdr_box, C_BORDER, 0);
-        lv_obj_set_style_border_width(hdr_box, 1, 0);
-        lv_obj_set_style_radius(hdr_box, 8, 0);
+        lv_obj_set_style_border_width(hdr_box, box_bw, 0);
+        lv_obj_set_style_radius(hdr_box, box_r_port, 0);
         lv_obj_set_style_pad_all(hdr_box, 3, 0);
         lv_obj_set_style_pad_column(hdr_box, 6, 0);
         lv_obj_set_scroll_dir(hdr_box, LV_DIR_HOR);
@@ -1134,9 +1223,9 @@ void NovaDisplay::BuildDisplay() {
                 LV_EVENT_CLICKED, this);
         }
 
-        // Section 9: Screen Rotation Button & Header Color Modal Button
+        // Section 9: Header Color Modal Button (locked when preset) & Screen Rotation Button (always active)
         MakeButton(
-            list, "🎨 PALET POPUP IKON HEADER", 12, 708, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "🎨 PALET POPUP IKON HEADER", 12, 708 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1146,8 +1235,12 @@ void NovaDisplay::BuildDisplay() {
             },
             this);
 
+        if (theme_locked) {
+            lock_cust_tree(list, port_lock_start, lv_obj_get_child_cnt(list));
+        }
+
         MakeButton(
-            list, "ROTASI LAYAR 90°", 12, 742, 216, 32, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "ROTASI LAYAR 90°", 12, 742 + kPortOff, 216, 32, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 (void)e;
                 Board::GetInstance().RotateDisplay();

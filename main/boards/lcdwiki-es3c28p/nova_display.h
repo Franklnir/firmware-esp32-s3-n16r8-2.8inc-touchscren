@@ -20,9 +20,12 @@ struct SdCardStatus {
 };
 
 struct OnlineSongItem {
+    int track_number = 0;
     std::string video_id;
     std::string title;
+    std::string artist;
     std::string duration;
+    bool cached = false;
 };
 
 struct NovaCallbacks {
@@ -38,15 +41,27 @@ struct NovaCallbacks {
     std::function<bool(std::string& app, std::string& title, std::string& msg, std::string& time)> get_ble_notif;
     std::function<bool()> ble_capture_photo;
     std::function<void()> ble_sync_request;
+    std::function<void(bool active)> on_streaming_page_changed;
     std::function<int()> get_ble_notif_count;
     std::function<bool(int idx, std::string& app, std::string& title, std::string& msg, std::string& time)> get_ble_notif_at;
+    std::function<int(int idx)> get_ble_notif_icon;
     std::function<void()> clear_ble_notifs;
     std::function<bool(float& temp, std::string& cond, int& hum, std::string& loc, int& high, int& low)> get_ble_weather_full;
     std::function<void(uint8_t brightness)> set_brightness;
+    std::function<void(bool enabled)> set_power_save;
     std::function<void(int volume)> set_volume;
     std::function<int()> get_volume;
+    std::function<void(int preset)> set_eq_preset;
+    std::function<int()> get_eq_preset;
+    std::function<void(const int8_t bands[5], bool persist)> set_eq_custom_bands;
+    std::function<void(int8_t out_bands[5])> get_eq_active_bands;
     std::function<void(bool enable)> set_haptic;
     std::function<bool()> get_haptic;
+    std::function<void(int level, bool persist)> set_haptic_level;
+    std::function<int()> get_haptic_level;
+    std::function<void(int style)> set_haptic_style;
+    std::function<int()> get_haptic_style;
+    std::function<void()> preview_haptic;
     std::function<bool(int& level, bool& chg, int& mv, int& raw)> get_battery;
     std::function<bool(bool& connected, std::string& name, std::string& mac)> get_ble_status;
     std::function<SdCardStatus()> get_sd_status;
@@ -61,6 +76,7 @@ struct NovaCallbacks {
     std::function<std::vector<OnlineSongItem>()> get_online_playlist;
     std::function<void(std::function<void()> on_done)> refresh_online_playlist;
     std::function<bool()> is_fetching_online_playlist;
+    std::function<std::string()> get_online_playlist_error;
     std::function<void(const std::string& video_id, const std::string& title, const std::string& duration)> play_online;
     std::function<void()> stop_online;
     std::function<bool()> is_online_playing;
@@ -106,7 +122,13 @@ public:
         PAGE_BT_MUSIC,
         PAGE_NOTIF,
         PAGE_WEATHER,
-        PAGE_PHONE
+        PAGE_PHONE,
+        PAGE_APP_INFO,
+        PAGE_WATCHFACES,
+        PAGE_CHESS,
+        PAGE_MUSIC_SOURCE,
+        PAGE_CLOUD_MUSIC,
+        PAGE_CLOUD_PLAYER
     };
 
     enum IconKind : uint8_t {
@@ -132,7 +154,21 @@ public:
         ICON_NAV,
         ICON_CHAT,
         ICON_WEATHER,
-        ICON_PHONE
+        ICON_PHONE,
+        ICON_CALENDAR,
+        ICON_TIMER,
+        ICON_GYRO,
+        ICON_NAV_ARROW,
+        ICON_MUSIC,
+        ICON_INFO,
+        ICON_WATCHFACE
+    };
+
+    enum UiThemeMode : uint8_t {
+        UI_THEME_CUSTOM = 0,       // Kustomisasi penuh warna, latar, teks, ikon
+        UI_THEME_EPAPER = 1,       // Tema 1: E-Paper (gaya koran tinta di kertas)
+        UI_THEME_NEOBRUTALISM = 2, // Tema 2: NeoBrutalism (garis tebal hitam & bayangan tegas)
+        UI_THEME_GLASS = 3         // Tema 3: Glassmorphism (kaca transparan & cahaya aurora)
     };
 
     NovaDisplay(const NovaCallbacks& callbacks);
@@ -155,6 +191,7 @@ public:
     void StartWebHotspot();
     void ShowBluetoothModal();
     void ApplyBrightness(uint8_t value, bool persist = true);
+    void ApplyExtremePowerSave(bool enabled, bool persist = true);
     void ToggleMute();
     void Toggle24Hour();
     void CycleLanguage();
@@ -189,6 +226,10 @@ public:
 
     void ApplyHeaderIconColor(uint32_t color_hex, bool persist = true);
     uint32_t GetHeaderIconColor() const { return header_icon_color_; }
+    uint32_t GetEffectiveHeaderIconColor() const;
+    void ApplyUiThemeMode(uint8_t mode, bool persist = true);
+    uint8_t GetUiThemeMode() const { return ui_theme_mode_; }
+    const char* GetUiThemeName(uint8_t mode) const;
     void ShowHeaderColorModal();
     void CloseHeaderColorModal();
     void UpdateHeaderColorModalPreview();
@@ -303,6 +344,8 @@ public:
 
     void ShowNotificationBanner(const std::string& app, const std::string& title, const std::string& message);
     void DismissNotificationBanner();
+    void ShowBleStatusOverlay(bool paused);
+    void DismissBleStatusOverlay();
     void ShowOtpHighlight(const std::string& service, const std::string& otp_code, const std::string& full_message);
     void DismissOtpHighlight();
     void ShowNotificationDetail(int notif_idx);
@@ -332,6 +375,7 @@ private:
     int width_ = 240;
     int height_ = 320;
     Page current_page_ = PAGE_HOME;
+    Page aod_prev_page_ = PAGE_HOME;
 
     static constexpr uint8_t HISTORY_CAPACITY = 16;
     Page page_history_[HISTORY_CAPACITY];
@@ -341,6 +385,9 @@ private:
     bool muted_ = false;
     int saved_volume_ = 75;
     bool use_24hour_ = true;
+    uint8_t timeout_idx_ = 6;
+    bool screen_dimmed_ = false;
+    bool extreme_power_save_ = false;
     bool ntp_started_ = false;
     int language_idx_ = 0;   // 0: Bahasa Indonesia, 1: English (US)
     int timezone_idx_ = 0;   // 0: WIB, 1: WITA, 2: WIT, 3: GMT, 4: JST, 5: EST
@@ -366,6 +413,44 @@ private:
 
     // Live labels & Status bar handles
     lv_obj_t* clock_label_ = nullptr;
+    int chronos_screen_ = 0;
+    int chronos_face_ = 0;
+    uint32_t chronos_accent_ = 0x00E5FF;
+    float chronos_temp_ = 0.0f;
+    int chronos_hum_ = 0, chronos_high_ = 0, chronos_low_ = 0;
+    std::string chronos_cond_, chronos_loc_;
+    lv_obj_t* chronos_hour_lbl_ = nullptr;
+    lv_obj_t* chronos_minute_lbl_ = nullptr;
+    lv_obj_t* chronos_day_lbl_ = nullptr;
+    lv_obj_t* chronos_date_lbl_ = nullptr;
+    lv_obj_t* chronos_ampm_lbl_ = nullptr;
+    lv_obj_t* chronos_weather_lbl_ = nullptr;
+    lv_obj_t* analog_hour_line_ = nullptr;
+    lv_obj_t* analog_min_line_ = nullptr;
+    lv_obj_t* analog_sec_line_ = nullptr;
+    lv_point_precise_t analog_hour_pts_[2] = {};
+    lv_point_precise_t analog_min_pts_[2] = {};
+    lv_point_precise_t analog_sec_pts_[2] = {};
+    lv_obj_t* chronos_nav_text_ = nullptr;
+    lv_obj_t* chronos_nav_dist_ = nullptr;
+    lv_obj_t* chronos_nav_dir_ = nullptr;
+    lv_obj_t* nav_text_lbl_ = nullptr;
+    lv_obj_t* nav_dist_lbl_ = nullptr;
+    lv_obj_t* nav_dir_lbl_ = nullptr;
+    lv_obj_t* nav_icon_img_ = nullptr;
+    lv_obj_t* nav_remain_lbl_ = nullptr;
+    lv_obj_t* nav_dur_lbl_ = nullptr;
+    lv_obj_t* nav_eta_lbl_ = nullptr;
+    std::string nav_last_dist_;
+    std::string nav_last_dur_;
+    std::string nav_last_eta_;
+    int chronos_cal_year_ = -1;
+    int chronos_cal_month_ = -1;
+    int chronos_cal_selected_day_ = -1;
+    int chronos_timer_remaining_ = 0;
+    bool chronos_timer_running_ = false;
+    lv_timer_t* chronos_timer_obj_ = nullptr;
+    lv_obj_t* chronos_timer_lbl_ = nullptr;
     lv_obj_t* date_label_ = nullptr;
     lv_obj_t* timer_label_ = nullptr;
     lv_obj_t* brightness_value_label_ = nullptr;
@@ -408,10 +493,19 @@ private:
     uint32_t header_icon_color_ = 0xFFFFFF;
     uint8_t bat_style_ = BAT_STYLE_ICON_PERCENT;
     uint8_t icon_color_mode_ = ICON_COLOR_MIXED;
+    uint8_t ui_theme_mode_ = UI_THEME_CUSTOM;
 
     // Audio page handles
     lv_obj_t* audio_volume_label_ = nullptr;
     lv_obj_t* audio_volume_slider_ = nullptr;
+    lv_obj_t* audio_eq_badge_lbl_ = nullptr;
+    lv_obj_t* audio_eq_mode_btns_[6] = {};
+    lv_obj_t* audio_eq_sliders_[5] = {};
+    lv_obj_t* audio_eq_val_lbls_[5] = {};
+    lv_obj_t* audio_haptic_badge_lbl_ = nullptr;
+    lv_obj_t* audio_haptic_val_lbl_ = nullptr;
+    lv_obj_t* audio_haptic_slider_ = nullptr;
+    lv_obj_t* audio_haptic_style_btns_[5] = {};
 
     // Recent Apps Modal (Android Task Switcher)
     lv_obj_t* recent_apps_modal_ = nullptr;
@@ -462,18 +556,62 @@ private:
     void BuildRegion();
     void BuildSystem();
     void BuildChronos();
+    void BuildChronosClock();
+    void BuildChronosApps();
+    void BuildChronosSettings();
+    void BuildChronosWeather();
+    void BuildChronosInfo();
+    void BuildChronosFaces();
+    void BuildChronosQr();
+    void ChronosTopBar(lv_obj_t* root, const char* title);
+    void ChronosBottomBar(lv_obj_t* root, int active);
+    void ChronosGo(int screen);
+    void ChronosBack();
+    void ChronosHome();
+    void ChronosHandleAction(int action);
+    lv_obj_t* ChronosRow(lv_obj_t* parent, int y, const lv_image_dsc_t* icon, const char* name, const char* desc, int action);
+    static const lv_image_dsc_t* ChronosAppIcon(const std::string& app, int icon_id = -1);
+    lv_obj_t* ChronosAppRow(lv_obj_t* parent, int y, const lv_image_dsc_t* icon, const char* name, int action);
+    void BuildChronosNotifications();
+    void BuildChronosNavigation();
+    void BuildChronosCalendar();
+    void BuildChronosTimer();
+    void ChronosCalendarShift(int delta);
+    void ChronosTimerSet(int seconds);
+    void ChronosTimerToggle();
+    void ChronosTimerStop();
+    void BuildChronosFiles();
+    void UpdateChronosAnalog(int hour, int minute, int second);
+    void OpenChronos(int screen);
+    void AppTileChronos(lv_obj_t* root, int x, int y, const char* name, const char* description, IconKind icon, lv_color_t accent, int screen);
+    lv_color_t ChronosAccent() { return lv_color_hex(chronos_accent_); }
     void BuildPinLab();
     void BuildPlaylist();
     void BuildCalculator();
     void BuildFlappy();
     void BuildRadio();
     void Build2048();
+    void BuildChess();
     void BuildSnake();
     void BuildBrick();
     void BuildMinesweeper();
     void BuildRacer();
     void BuildNav();
+    void UpdateNavWidgets(const std::string& dist, const std::string& dir, const std::string& title,
+                          const std::string& dur, const std::string& eta, bool active,
+                          bool has_icon, const uint8_t* icon_data);
     void BuildBtMusic();
+    void BuildMusicSource();
+    void BuildCloudMusic();
+    void BuildCloudPlayer();
+    void PlayCloudTrack(int index, bool open_player);
+    void StopOnlineAudioIfActive();
+    void StopCloudPlaybackIfLeaving(Page next);
+    bool GuardCloudExit(uint8_t kind, Page target);
+    void ShowCloudExitConfirm();
+    void CloseCloudExitConfirm();
+    void ShowCloudPlayerToast(const std::string& message);
+    void DismissCloudPlayerToast();
     void BuildNotif();
     void BuildWeather();
     void BuildPhone();
@@ -491,9 +629,15 @@ private:
 
 
     lv_obj_t* notif_banner_ = nullptr;
+    lv_obj_t* ble_overlay_ = nullptr;
+    lv_timer_t* ble_overlay_timer_ = nullptr;
     lv_obj_t* call_alert_modal_ = nullptr;
     lv_obj_t* find_watch_modal_ = nullptr;
     lv_timer_t* notif_banner_timer_ = nullptr;
+    int32_t notif_drag_start_x_ = 0;
+    int32_t notif_drag_start_y_ = 0;
+    bool notif_dragging_ = false;
+    bool notif_swiped_ = false;
 
     lv_obj_t* notif_detail_modal_ = nullptr;
     lv_obj_t* otp_modal_ = nullptr;
@@ -505,12 +649,65 @@ private:
     lv_obj_t* bt_music_title_ = nullptr;
     lv_obj_t* bt_music_artist_ = nullptr;
     lv_obj_t* bt_music_play_lbl_ = nullptr;
+    lv_obj_t* music_art_ = nullptr;
+    lv_obj_t* music_title_lbl_ = nullptr;
+    lv_obj_t* music_artist_lbl_ = nullptr;
+    lv_obj_t* music_index_lbl_ = nullptr;
+    lv_obj_t* music_cur_lbl_ = nullptr;
+    lv_obj_t* music_total_lbl_ = nullptr;
+    lv_obj_t* music_play_lbl_ = nullptr;
+    lv_obj_t* music_slider_ = nullptr;
+    lv_obj_t* music_bars_[17][12] = {};
+    int music_bar_rows_ = 10;
+    std::string music_last_title_;
+    lv_timer_t* music_timer_ = nullptr;
+    int music_seconds_ = 0;
+    int music_track_ = 0;
+    int music_duration_ = 214;
+    bool music_playing_ = false;
+    bool music_local_ = true;
+    uint32_t music_last_ms_ = 0;
+
+    // Cloud playlist page
+    lv_timer_t* cloud_playlist_timer_ = nullptr;
+    bool cloud_playlist_waiting_ = false;
+    bool cloud_playlist_attempted_ = false;
+    std::string cloud_active_video_;
+    std::vector<OnlineSongItem> cloud_items_;
+    bool cloud_refresh_on_enter_ = false;
+    lv_timer_t* cloud_player_timer_ = nullptr;
+    lv_obj_t* cloud_player_title_lbl_ = nullptr;
+    lv_obj_t* cloud_player_artist_lbl_ = nullptr;
+    lv_obj_t* cloud_player_play_lbl_ = nullptr;
+    lv_obj_t* cloud_player_time_lbl_ = nullptr;
+    lv_obj_t* cloud_player_remain_lbl_ = nullptr;
+    lv_obj_t* cloud_player_bitrate_lbl_ = nullptr;
+    lv_obj_t* cloud_player_bars_[17][12] = {};
+    int cloud_player_bar_rows_ = 10;
+    int cloud_player_index_ = -1;
+    int cloud_player_total_sec_ = 0;
+    int cloud_player_elapsed_sec_ = 0;
+    uint32_t cloud_player_last_ms_ = 0;
+    bool cloud_player_was_playing_ = false;
+    int cloud_player_ui_sec_ = -1;
+    int cloud_player_ui_total_ = -1;
+    std::string cloud_player_ui_br_;
+    int cloud_player_ui_vol_ = -1;
+    std::string cloud_player_title_;
+    std::string cloud_player_artist_;
+    std::string cloud_player_duration_;
+    lv_obj_t* cloud_exit_modal_ = nullptr;
+    uint8_t cloud_exit_pending_ = 0;
+    Page cloud_exit_target_ = PAGE_HOME;
+    bool cloud_exit_approved_ = false;
+    lv_obj_t* cloud_player_toast_ = nullptr;
+    lv_timer_t* cloud_player_toast_timer_ = nullptr;
 
     lv_obj_t* nav_modal_ = nullptr;
     lv_obj_t* nav_modal_dist_ = nullptr;
     lv_obj_t* nav_modal_dir_ = nullptr;
     lv_obj_t* nav_modal_title_ = nullptr;
-    uint8_t* nav_icon_buf_ = nullptr;
+    uint8_t* nav_icon_buf_ = nullptr;  // 96x96 RGB565 (2x crisp route icon)
     lv_image_dsc_t nav_icon_dsc_;
     std::string last_nav_maneuver_ = "";
     bool last_nav_has_icon_ = false;
@@ -565,6 +762,11 @@ private:
 
     // --- Radio Streaming State ---
     int radio_active_idx_ = -1;
+    std::vector<OnlineSongItem> radio_items_;
+    std::string radio_active_video_;
+    lv_timer_t* radio_playlist_timer_ = nullptr;
+    bool radio_refresh_waiting_ = false;
+    uint32_t radio_last_refresh_ms_ = 0;
 
     // --- 2048 Game State ---
     int board_2048_[4][4] = {{0}};
@@ -704,11 +906,14 @@ private:
     void UpdateRacerUI();
 
     // --- Piano State ---
-    int piano_instrument_ = 0; // 0: Piano, 1: 8-Bit, 2: Organ
+    int piano_instrument_ = 0; // 0: Grand, 1: Bell, 2: Organ, 3: Harp, 4: E-Piano
     lv_obj_t* piano_status_lbl_ = nullptr;
-    lv_obj_t* piano_inst_btns_[3] = {nullptr};
+    lv_obj_t* piano_inst_btns_[5] = {nullptr};
     lv_obj_t* piano_white_keys_[8] = {nullptr};
     lv_obj_t* piano_black_keys_[5] = {nullptr};
+    lv_timer_t* piano_demo_timer_ = nullptr;
+    int piano_demo_step_ = -1;
+
 
     // --- Sketchpad State ---
     lv_obj_t* sketch_canvas_ = nullptr;

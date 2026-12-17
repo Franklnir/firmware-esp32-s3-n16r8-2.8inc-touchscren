@@ -1,4 +1,5 @@
 #include "nova_display_internal.h"
+#include <cmath>
 
 static bool CheckAndExtractOtp(const std::string& app, const std::string& title, const std::string& message,
                                std::string& out_service, std::string& out_otp_code) {
@@ -150,6 +151,7 @@ static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
 }
 
 void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::string& title, const std::string& message) {
+    if (!Settings("chronos", true).GetInt("alert", 1)) return;
     // 1. Check if this is an OTP / SMS Banking token
     std::string otp_service, otp_code;
     if (CheckAndExtractOtp(app, title, message, otp_service, otp_code)) {
@@ -175,14 +177,14 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
     }
 
     int banner_w = width_ - 16;
-    int banner_h = 52;
+    int banner_h = 60;
 
     notif_banner_ = lv_obj_create(top);
     lv_obj_set_pos(notif_banner_, 8, 4);
     lv_obj_set_size(notif_banner_, banner_w, banner_h);
-    lv_obj_set_style_radius(notif_banner_, 10, 0);
-    lv_obj_set_style_bg_color(notif_banner_, lv_color_hex(0x090D16), 0);
-    lv_obj_set_style_bg_opa(notif_banner_, LV_OPA_90, 0);
+    lv_obj_set_style_radius(notif_banner_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 6 : 10, 0);
+    lv_obj_set_style_bg_color(notif_banner_, C_PANEL, 0);
+    lv_obj_set_style_bg_opa(notif_banner_, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
 
     uint32_t border_color = 0x38BDF8;
     if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos) border_color = 0x10B981;
@@ -190,41 +192,99 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
     else if (app.find("Instagram") != std::string::npos) border_color = 0xEC4899;
     else if (app.find("YouTube") != std::string::npos) border_color = 0xEF4444;
 
-    lv_obj_set_style_border_color(notif_banner_, lv_color_hex(border_color), 0);
+    lv_obj_set_style_border_color(notif_banner_,
+        (ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : lv_color_hex(border_color), 0);
     lv_obj_set_style_border_width(notif_banner_, 2, 0);
     lv_obj_set_style_pad_all(notif_banner_, 4, 0);
     lv_obj_set_style_pad_left(notif_banner_, 10, 0);
     lv_obj_set_style_pad_right(notif_banner_, 10, 0);
     lv_obj_clear_flag(notif_banner_, LV_OBJ_FLAG_SCROLLABLE);
 
+    lv_obj_t* bicon = lv_image_create(notif_banner_);
+    int bid = callbacks_.get_ble_notif_icon ? callbacks_.get_ble_notif_icon(0) : -1;
+    const lv_image_dsc_t* bic = ChronosAppIcon(app, bid);
+    lv_image_set_src(bicon, bic);
+    int biw = bic->header.w ? (int)bic->header.w : 32;
+    lv_image_set_scale(bicon, (256 * 28) / biw);
+    lv_obj_set_size(bicon, 28, 28);
+    lv_obj_set_pos(bicon, 0, 16);
+
     lv_obj_t* title_lbl = lv_label_create(notif_banner_);
     std::string h_str = app.empty() ? "NOTIFIKASI" : app;
     if (!title.empty()) h_str += " - " + title;
     lv_label_set_text(title_lbl, h_str.c_str());
     lv_obj_set_style_text_font(title_lbl, FONT_12, 0);
-    lv_obj_set_style_text_color(title_lbl, lv_color_hex(border_color), 0);
-    lv_obj_set_pos(title_lbl, 0, 2);
-    lv_obj_set_width(title_lbl, banner_w - 24);
+    lv_obj_set_style_text_color(title_lbl,
+        (ui_theme_mode_ == UI_THEME_EPAPER) ? C_TEXT : lv_color_hex(border_color), 0);
+    lv_obj_set_pos(title_lbl, 36, 5);
+    lv_obj_set_width(title_lbl, banner_w - 62);
+    lv_obj_set_height(title_lbl, 18);
     lv_label_set_long_mode(title_lbl, LV_LABEL_LONG_DOT);
 
     lv_obj_t* msg_lbl = lv_label_create(notif_banner_);
     lv_label_set_text(msg_lbl, message.empty() ? "(Pesan baru)" : message.c_str());
     lv_obj_set_style_text_font(msg_lbl, FONT_14, 0);
-    lv_obj_set_style_text_color(msg_lbl, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_pos(msg_lbl, 0, 22);
-    lv_obj_set_width(msg_lbl, banner_w - 24);
+    lv_obj_set_style_text_color(msg_lbl, C_TEXT, 0);
+    lv_obj_set_pos(msg_lbl, 36, 31);
+    lv_obj_set_width(msg_lbl, banner_w - 62);
+    lv_obj_set_height(msg_lbl, 20);
     lv_label_set_long_mode(msg_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+
+    notif_dragging_ = false;
+    notif_swiped_ = false;
 
     lv_obj_move_foreground(notif_banner_);
     lv_obj_add_flag(notif_banner_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(notif_banner_, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
         auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) {
-            self->DismissNotificationBanner();
-            self->NavigateTo(PAGE_NOTIF);
+        if (!self || !self->notif_banner_) return;
+        lv_event_code_t code = lv_event_get_code(e);
+        lv_indev_t* indev = lv_indev_active();
+        lv_point_t pt = {0, 0};
+        if (indev) lv_indev_get_point(indev, &pt);
+
+        if (code == LV_EVENT_PRESSED) {
+            self->notif_drag_start_x_ = pt.x;
+            self->notif_drag_start_y_ = pt.y;
+            self->notif_dragging_ = true;
+            self->notif_swiped_ = false;
+        } else if (code == LV_EVENT_PRESSING && self->notif_dragging_) {
+            int32_t dx = pt.x - self->notif_drag_start_x_;
+            int32_t dy = pt.y - self->notif_drag_start_y_;
+            if (abs((int)dx) > 6 || dy < -6) {
+                self->notif_swiped_ = true;
+            }
+            if (self->notif_swiped_) {
+                int32_t new_y = (dy < 0) ? (4 + dy) : 4;
+                lv_obj_set_pos(self->notif_banner_, 8 + dx, new_y);
+                int32_t dist = std::max(abs((int)dx), dy < 0 ? (int)(-dy * 2) : 0);
+                int32_t opa = 230 - std::min<int32_t>(170, dist * 2);
+                lv_obj_set_style_bg_opa(self->notif_banner_, (lv_opa_t)opa, 0);
+            }
+        } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+            if (self->notif_dragging_) {
+                self->notif_dragging_ = false;
+                int32_t dx = pt.x - self->notif_drag_start_x_;
+                int32_t dy = pt.y - self->notif_drag_start_y_;
+                if (abs((int)dx) > 36 || dy < -20) {
+                    self->DismissNotificationBanner();
+                    return;
+                }
+                // Snap back to resting position if swipe was too short
+                if (self->notif_banner_ && lv_obj_is_valid(self->notif_banner_)) {
+                    lv_obj_set_pos(self->notif_banner_, 8, 4);
+                    lv_obj_set_style_bg_opa(self->notif_banner_,
+                        (self->ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
+                }
+            }
+        } else if (code == LV_EVENT_CLICKED) {
+            if (!self->notif_swiped_) {
+                self->DismissNotificationBanner();
+                self->NavigateTo(PAGE_NOTIF);
+            }
+            self->notif_swiped_ = false;
         }
-    }, LV_EVENT_CLICKED, this);
+    }, LV_EVENT_ALL, this);
 
     notif_banner_timer_ = lv_timer_create([](lv_timer_t* t) {
         auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
@@ -248,6 +308,97 @@ void NovaDisplay::DismissNotificationBanner() {
         lv_obj_del(notif_banner_);
         notif_banner_ = nullptr;
     }
+    lvgl_port_unlock();
+}
+
+void NovaDisplay::DismissBleStatusOverlay() {
+    lvgl_port_lock(0);
+    if (ble_overlay_timer_) {
+        lv_timer_del(ble_overlay_timer_);
+        ble_overlay_timer_ = nullptr;
+    }
+    if (ble_overlay_) {
+        lv_obj_del(ble_overlay_);
+        ble_overlay_ = nullptr;
+    }
+    lvgl_port_unlock();
+}
+
+void NovaDisplay::ShowBleStatusOverlay(bool paused) {
+    lvgl_port_lock(0);
+    lv_obj_t* top = lv_layer_top();
+    if (!top) {
+        lvgl_port_unlock();
+        return;
+    }
+    if (ble_overlay_timer_) {
+        lv_timer_del(ble_overlay_timer_);
+        ble_overlay_timer_ = nullptr;
+    }
+    if (ble_overlay_) {
+        lv_obj_del(ble_overlay_);
+        ble_overlay_ = nullptr;
+    }
+
+    int w = width_ - 16;
+    int h = 68;
+    ble_overlay_ = lv_obj_create(top);
+    lv_obj_set_pos(ble_overlay_, 8, 26);
+    lv_obj_set_size(ble_overlay_, w, h);
+    lv_obj_set_style_radius(ble_overlay_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 6 : 12, 0);
+    lv_obj_set_style_bg_color(ble_overlay_, C_PANEL, 0);
+    lv_obj_set_style_bg_opa(ble_overlay_, LV_OPA_COVER, 0);
+    lv_color_t accent = paused ? lv_color_hex(0xF59E0B) : lv_color_hex(0x22C55E);
+    lv_obj_set_style_border_color(ble_overlay_,
+        (ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : accent, 0);
+    lv_obj_set_style_border_width(ble_overlay_, 2, 0);
+    lv_obj_set_style_pad_all(ble_overlay_, 8, 0);
+    lv_obj_clear_flag(ble_overlay_, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t* ic = lv_label_create(ble_overlay_);
+    lv_obj_clear_flag(ic, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(ic, FONT_ICON, 0);
+    lv_label_set_text(ic, MATERIAL_SYMBOLS_BLUETOOTH);
+    lv_obj_set_style_text_color(ic, (ui_theme_mode_ == UI_THEME_EPAPER) ? C_TEXT : accent, 0);
+    lv_obj_set_pos(ic, 2, 14);
+
+    lv_obj_t* ttl = lv_label_create(ble_overlay_);
+    lv_obj_clear_flag(ttl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(ttl, FONT_12, 0);
+    lv_obj_set_style_text_color(ttl, (ui_theme_mode_ == UI_THEME_EPAPER) ? C_TEXT : accent, 0);
+    lv_label_set_text(ttl, paused ? "BLUETOOTH DIJEDA" : "BLUETOOTH AKTIF");
+    lv_obj_set_pos(ttl, 30, 0);
+    lv_obj_set_size(ttl, w - 50, 16);
+    lv_label_set_long_mode(ttl, LV_LABEL_LONG_DOT);
+
+    lv_obj_t* msg = lv_label_create(ble_overlay_);
+    lv_obj_clear_flag(msg, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(msg, FONT_10, 0);
+    lv_obj_set_style_text_color(msg, C_TEXT, 0);
+    lv_obj_set_style_text_line_space(msg, 2, 0);
+    lv_label_set_text(msg, paused
+        ? "BLE dimatikan sementara saat di Cloud/Radio agar lancar & tidak crash."
+        : "Chronos aktif kembali & otomatis menyambung ke HP.");
+    lv_obj_set_pos(msg, 30, 19);
+    lv_obj_set_size(msg, w - 50, 32);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+
+    lv_obj_move_foreground(ble_overlay_);
+    lv_obj_add_flag(ble_overlay_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(ble_overlay_, [](lv_event_t* e) {
+        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (self) self->DismissBleStatusOverlay();
+    }, LV_EVENT_CLICKED, this);
+
+    ble_overlay_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+        if (self) {
+            self->ble_overlay_timer_ = nullptr;
+            self->DismissBleStatusOverlay();
+        }
+    }, 3800, this);
+    lv_timer_set_repeat_count(ble_overlay_timer_, 1);
     lvgl_port_unlock();
 }
 
@@ -682,270 +833,292 @@ void NovaDisplay::RenderNavIcon(const std::string& maneuver, const std::string& 
 }
 
 void NovaDisplay::BuildNav() {
-    lv_obj_t* root = NewRoot();
-    MakeHeader(root, "NAVIGASI GOOGLE MAPS");
+    nav_text_lbl_ = nullptr;
+    nav_dist_lbl_ = nullptr;
+    nav_dir_lbl_ = nullptr;
+    nav_icon_img_ = nullptr;
+    nav_remain_lbl_ = nullptr;
+    nav_dur_lbl_ = nullptr;
+    nav_eta_lbl_ = nullptr;
 
-    std::string dist = "--", dir = "Menunggu instruksi...", title = "Buka Google Maps di HP";
-    std::string dur = "--", eta = "--:--", spd = "--";
+    lv_obj_t* root = NewRoot();
+    lv_obj_set_style_bg_color(root, C_BG, LV_PART_MAIN);
+    MakeHeader(root, "NAVIGATION", true);
+
+    std::string dist = "", dir = "", title = "", dur = "", eta = "", spd = "";
     bool active = false;
-    if (callbacks_.get_ble_nav) {
-        callbacks_.get_ble_nav(dist, dir, title, dur, eta, spd, active);
+    if (callbacks_.get_ble_nav) callbacks_.get_ble_nav(dist, dir, title, dur, eta, spd, active);
+
+    bool connected = false;
+    std::string ble_name, ble_mac;
+    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, ble_name, ble_mac);
+
+    std::string action = active ? "RUTE AKTIF" : "STATUS NAVIGASI";
+    std::string shownTitle = active ? title : (connected ? "Siap" : "Offline");
+    std::string shownStreet = active ? dir : (connected ? "Mulai navigasi di HP" : "Sambungkan HP lewat Chronos");
+    if (!dist.empty()) nav_last_dist_ = dist;
+    if (!dur.empty()) nav_last_dur_ = dur;
+    if (!eta.empty()) nav_last_eta_ = eta;
+    std::string shownDist = dist.empty() ? nav_last_dist_ : dist;
+    std::string shownDur = dur.empty() ? nav_last_dur_ : dur;
+    std::string shownEta = eta.empty() ? nav_last_eta_ : eta;
+    if (shownDist.empty() && !title.empty()) {
+        std::string lower = title;
+        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        if (lower.find("km") != std::string::npos || lower.find(" m") != std::string::npos ||
+            (!lower.empty() && (lower.back() == 'm' || lower.back() == 'M'))) {
+            shownDist = title;
+        }
     }
+    auto extractDur = [](const std::string& src) -> std::string {
+        if (src.empty()) return "";
+        std::string lower = src;
+        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        const char* keys[] = {"menit", "mnt", "min", "jam", "hr"};
+        for (const char* k : keys) {
+            size_t p = lower.find(k);
+            if (p != std::string::npos) {
+                size_t start = p;
+                while (start > 0 && (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' || lower[start - 1] == '.' || lower[start - 1] == ',')) start--;
+                while (start < p && lower[start] == ' ') start++;
+                if (start < p) {
+                    return src.substr(start, p + strlen(k) - start);
+                }
+            }
+        }
+        return "";
+    };
+    if (shownDur.empty()) shownDur = extractDur(dir);
+    if (shownDur.empty()) shownDur = extractDur(eta);
 
     std::string maneuver = last_nav_maneuver_;
     bool has_icon = last_nav_has_icon_;
     const uint8_t* icon_data = last_nav_has_icon_ ? last_nav_icon_data_ : nullptr;
-    if (callbacks_.get_ble_nav_extra) {
-        callbacks_.get_ble_nav_extra(maneuver, has_icon, icon_data);
-    }
-    RenderNavIcon(maneuver, dir, has_icon, icon_data);
-
-    bool is_land = (width_ > 240);
-    int content_w = is_land ? 304 : 224;
-    int content_x = (width_ - content_w) / 2;
-
-    if (!is_land) {
-        // === PORTRAIT LAYOUT (240x320) ===
-        // Tanpa header/pill "SIAP BUKA MAPS" agar tidak menghalangi dan luas!
-
-        // 1. Kartu Manuver & Belokan Utama (y=36, h=146)
-        lv_obj_t* card = MakePanel(root, content_x, 36, content_w, 146, C_PANEL, 
-                                   active ? C_CYAN : C_BORDER, 12);
-        lv_obj_set_style_border_width(card, 2, 0);
-
-        // Icon Rute Gede & Rapih (54x54 Badge Container dengan Gambar 48x48)
-        lv_obj_t* icon_badge = lv_obj_create(card);
-        lv_obj_set_pos(icon_badge, 8, 8);
-        lv_obj_set_size(icon_badge, 54, 54);
-        lv_obj_set_style_radius(icon_badge, 12, 0);
-        lv_obj_set_style_bg_color(icon_badge, C_PANEL_2, 0);
-        lv_obj_set_style_border_color(icon_badge, C_CYAN, 0);
-        lv_obj_set_style_border_width(icon_badge, 2, 0);
-        lv_obj_set_style_pad_all(icon_badge, 0, 0);
-        lv_obj_clear_flag(icon_badge, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-
-        if (nav_icon_buf_) {
-            lv_obj_t* icon_img = lv_image_create(icon_badge);
-            lv_image_set_src(icon_img, &nav_icon_dsc_);
-            lv_obj_center(icon_img);
+    if (callbacks_.get_ble_nav_extra) callbacks_.get_ble_nav_extra(maneuver, has_icon, icon_data);
+    bool show_route_bmp = (has_icon && icon_data) || active;
+    if (show_route_bmp && nav_icon_buf_) {
+        if (has_icon && icon_data) {
+            uint8_t* alpha = nav_icon_buf_;
+            for (int y = 0; y < 48; y++) {
+                for (int x = 0; x < 48; x++) {
+                    int bi = (y * 48 + x) / 8;
+                    int bp = 7 - (x % 8);
+                    uint8_t a = ((icon_data[bi] >> bp) & 1) ? 0xFF : 0x00;
+                    alpha[(y * 2) * 96 + x * 2] = a;
+                    alpha[(y * 2) * 96 + x * 2 + 1] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2 + 1] = a;
+                }
+            }
+        } else {
+            // Render fallback 48x48 route arrow and convert to 96x96 transparent A8 mask (reverse order, 0 stack)
+            RenderNavIcon(maneuver, dir, false, nullptr);
+            uint16_t* src_px = (uint16_t*)nav_icon_buf_;
+            uint8_t* alpha = nav_icon_buf_;
+            uint16_t src_bg = src_px[0];
+            for (int y = 47; y >= 0; y--) {
+                for (int x = 47; x >= 0; x--) {
+                    uint8_t a = (src_px[y * 48 + x] != src_bg) ? 0xFF : 0x00;
+                    alpha[(y * 2) * 96 + x * 2] = a;
+                    alpha[(y * 2) * 96 + x * 2 + 1] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2 + 1] = a;
+                }
+            }
         }
+    }
 
-        // Jarak Belokan Berikutnya
-        std::string dist_str = dist.empty() ? "-- m" : dist;
-        lv_obj_t* dist_lbl = MakeLabel(card, dist_str.c_str(), 70, 6, content_w - 78, 30, FONT_28, C_CYAN);
-        lv_label_set_long_mode(dist_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    bool land = (width_ > height_);
+    int card_y = land ? 51 : 48;
+    lv_obj_t* card = MakePanel(root, land ? 8 : 12, card_y, land ? 304 : 216, land ? 104 : 186,
+                               C_PANEL, C_BORDER, 16);
+    lv_obj_set_style_pad_all(card, 0, LV_PART_MAIN);
 
-        // Status GPS Aktif
-        std::string status_txt = active ? "● Rute GPS Aktif" : "Menunggu Rute...";
-        MakeLabel(card, status_txt.c_str(), 70, 36, content_w - 78, 18, FONT_10, active ? C_MINT : C_MUTED);
+    nav_text_lbl_ = MakeLabel(card, action.c_str(), land ? 112 : 8, land ? 8 : 10,
+                              land ? 184 : 200, 16, FONT_12, C_MINT,
+                              land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
 
-        // Instruksi Manuver (e.g. Belok Kanan)
-        std::string dir_str = dir.empty() ? "Mulai rute navigasi di ponsel" : dir;
-        lv_obj_t* dir_lbl = MakeLabel(card, dir_str.c_str(), 10, 68, content_w - 20, 24, FONT_14, C_TEXT);
-        lv_label_set_long_mode(dir_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        // Nama Jalan Tujuan (e.g. ke Jl. Sudirman)
-        std::string title_str = title.empty() ? "Menunggu tujuan..." : title;
-        lv_obj_t* street_lbl = MakeLabel(card, title_str.c_str(), 10, 94, content_w - 20, 22, FONT_12, C_AMBER);
-        lv_label_set_long_mode(street_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        // Catatan Info
-        MakeLabel(card, active ? "Notifikasi diredam selama navigasi" : "Tersambung via Bluetooth Chronos", 
-                  10, 120, content_w - 20, 16, FONT_10, C_MUTED);
-
-        // 2. Kartu Telemetri (ETA, Durasi, Kecepatan) (y=190, h=76)
-        lv_obj_t* tcard = MakePanel(root, content_x, 190, content_w, 76, C_PANEL, C_BORDER, 10);
-
-        // Panel Kiri: Estimasi Tiba (ETA) & Sisa Waktu
-        int half_w = (content_w - 16) / 2;
-        lv_obj_t* p_left = MakePanel(tcard, 6, 6, half_w, 64, C_PANEL_2, C_BORDER, 8);
-        MakeLabel(p_left, "ESTIMASI TIBA", 6, 4, half_w - 12, 14, FONT_10, C_MUTED);
-        
-        // Teks ETA dikecilkan (FONT_12) agar pas dan rapi tanpa terpotong
-        std::string eta_clean = eta.empty() ? "--:--" : eta;
-        std::string eta_txt = "ETA: " + eta_clean;
-        lv_obj_t* eta_lbl = MakeLabel(p_left, eta_txt.c_str(), 6, 20, half_w - 12, 18, FONT_12, C_AMBER);
-        lv_label_set_long_mode(eta_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        std::string dur_txt = dur.empty() ? "-- mnt" : dur;
-        lv_obj_t* dur_lbl = MakeLabel(p_left, dur_txt.c_str(), 6, 40, half_w - 12, 16, FONT_10, C_MINT);
-        lv_label_set_long_mode(dur_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        // Panel Kanan: Kecepatan & Status
-        lv_obj_t* p_right = MakePanel(tcard, 10 + half_w, 6, half_w, 64, C_PANEL_2, C_BORDER, 8);
-        MakeLabel(p_right, "KECEPATAN", 6, 4, half_w - 12, 14, FONT_10, C_MUTED);
-        std::string spd_txt = spd.empty() ? "-- km/h" : spd;
-        lv_obj_t* spd_lbl = MakeLabel(p_right, spd_txt.c_str(), 6, 20, half_w - 12, 18, FONT_12, C_CYAN);
-        lv_label_set_long_mode(spd_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-        MakeLabel(p_right, active ? "GPS Live" : "Standby", 6, 40, half_w - 12, 16, FONT_10, C_MUTED);
-
+    int icon_sz = 96;
+    nav_icon_img_ = lv_image_create(card);
+    const lv_image_dsc_t* img_src = (show_route_bmp && nav_icon_buf_) ? &nav_icon_dsc_ : &chronos_img_chronos_logo;
+    lv_image_set_src(nav_icon_img_, img_src);
+    int iw = img_src->header.w ? (int)img_src->header.w : 48;
+    lv_image_set_scale(nav_icon_img_, (256 * icon_sz) / iw);
+    if (img_src == &nav_icon_dsc_ ||
+        ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) {
+        lv_obj_set_style_image_recolor(nav_icon_img_, C_TEXT, 0);
+        lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_COVER, 0);
     } else {
-        // === LANDSCAPE LAYOUT (320x240) ===
+        lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_0, 0);
+    }
+    lv_obj_set_size(nav_icon_img_, icon_sz, icon_sz);
+    if (land) lv_obj_set_pos(nav_icon_img_, 8, 4);
+    else lv_obj_align(nav_icon_img_, LV_ALIGN_TOP_MID, 0, 28);
 
-        // Left Column: Route & Distance (w=176, h=166)
-        lv_obj_t* card = MakePanel(root, 8, 36, 176, 166, C_PANEL, active ? C_CYAN : C_BORDER, 12);
-        lv_obj_set_style_border_width(card, 2, 0);
+    nav_dist_lbl_ = MakeLabel(card, shownTitle.c_str(), land ? 112 : 8, land ? 32 : 126,
+                              land ? 184 : 200, land ? 32 : 30, land ? FONT_20 : FONT_24,
+                              C_TEXT, land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
+    lv_label_set_long_mode(nav_dist_lbl_, LV_LABEL_LONG_DOT);
 
-        // Large Turn Icon Badge
-        lv_obj_t* icon_badge = lv_obj_create(card);
-        lv_obj_set_pos(icon_badge, 8, 8);
-        lv_obj_set_size(icon_badge, 54, 54);
-        lv_obj_set_style_radius(icon_badge, 12, 0);
-        lv_obj_set_style_bg_color(icon_badge, C_PANEL_2, 0);
-        lv_obj_set_style_border_color(icon_badge, C_CYAN, 0);
-        lv_obj_set_style_border_width(icon_badge, 2, 0);
-        lv_obj_set_style_pad_all(icon_badge, 0, 0);
-        lv_obj_clear_flag(icon_badge, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    nav_dir_lbl_ = MakeLabel(card, shownStreet.c_str(), land ? 112 : 8, land ? 68 : 160,
+                             land ? 184 : 200, land ? 26 : 18, FONT_12, C_MUTED,
+                             land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
+    lv_label_set_long_mode(nav_dir_lbl_, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
-        if (nav_icon_buf_) {
-            lv_obj_t* icon_img = lv_image_create(icon_badge);
-            lv_image_set_src(icon_img, &nav_icon_dsc_);
-            lv_obj_center(icon_img);
+    lv_obj_t* trip = MakePanel(root, land ? 8 : 12, land ? 161 : 240, land ? 304 : 216,
+                               land ? 36 : 40, C_PANEL_2, C_BORDER, 10);
+    lv_obj_set_style_pad_all(trip, 0, LV_PART_MAIN);
+    int col = land ? 101 : 72;
+    lv_obj_t** values[] = {&nav_remain_lbl_, &nav_dur_lbl_, &nav_eta_lbl_};
+    const char* titles[] = {"SISA RUTE", "DURASI", "TIBA"};
+    const char* initv[] = {shownDist.c_str(), shownDur.c_str(), shownEta.c_str()};
+    for (int i = 0; i < 3; i++) {
+        if (i) {
+            lv_obj_t* sep = lv_obj_create(trip);
+            lv_obj_set_pos(sep, i * col, 5);
+            lv_obj_set_size(sep, 1, land ? 26 : 30);
+            lv_obj_set_style_bg_color(sep, C_BORDER, 0);
+            lv_obj_set_style_bg_opa(sep, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(sep, 0, 0);
         }
-
-        std::string dist_str = dist.empty() ? "-- m" : dist;
-        lv_obj_t* dist_lbl = MakeLabel(card, dist_str.c_str(), 68, 6, 100, 30, FONT_24, C_TEXT);
-        lv_obj_set_style_text_color(dist_lbl, C_CYAN, 0);
-        lv_label_set_long_mode(dist_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        std::string status_txt = active ? "● Rute GPS Aktif" : "Menunggu Rute...";
-        MakeLabel(card, status_txt.c_str(), 68, 36, 100, 16, FONT_10, active ? C_MINT : C_MUTED);
-
-        std::string dir_str = dir.empty() ? "Buka Google Maps di HP" : dir;
-        lv_obj_t* dir_lbl = MakeLabel(card, dir_str.c_str(), 8, 68, 160, 24, FONT_12, C_TEXT);
-        lv_label_set_long_mode(dir_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        std::string title_str = title.empty() ? "Menunggu rute..." : title;
-        lv_obj_t* street_lbl = MakeLabel(card, title_str.c_str(), 8, 94, 160, 20, FONT_10, C_AMBER);
-        lv_label_set_long_mode(street_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        MakeLabel(card, active ? "Notifikasi diredam" : "Bluetooth Chronos", 8, 118, 160, 16, FONT_10, C_MUTED);
-
-        // Right Column: Telemetry Dashboard (w=124, h=166)
-        lv_obj_t* tcard = MakePanel(root, 188, 36, 124, 166, C_PANEL, C_BORDER, 10);
-        MakeLabel(tcard, "ESTIMASI TIBA", 8, 8, 108, 14, FONT_10, C_MUTED);
-        std::string eta_txt = "ETA: " + (eta.empty() ? "--:--" : eta);
-        lv_obj_t* eta_lbl = MakeLabel(tcard, eta_txt.c_str(), 8, 24, 108, 18, FONT_12, C_AMBER);
-        lv_label_set_long_mode(eta_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        MakeLabel(tcard, "SISA WAKTU", 8, 54, 108, 14, FONT_10, C_MUTED);
-        std::string dur_txt = dur.empty() ? "-- mnt" : dur;
-        lv_obj_t* dur_lbl = MakeLabel(tcard, dur_txt.c_str(), 8, 68, 108, 18, FONT_12, C_MINT);
-        lv_label_set_long_mode(dur_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-        MakeLabel(tcard, "KECEPATAN", 8, 98, 108, 14, FONT_10, C_MUTED);
-        std::string spd_txt = spd.empty() ? "-- km/h" : spd;
-        lv_obj_t* spd_lbl = MakeLabel(tcard, spd_txt.c_str(), 8, 112, 108, 18, FONT_12, C_CYAN);
-        lv_label_set_long_mode(spd_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        MakeLabel(trip, titles[i], i * col + 2, 2, col - 4, 12, FONT_10, C_MUTED,
+                  LV_TEXT_ALIGN_CENTER);
+        *values[i] = MakeLabel(trip, initv[i][0] ? initv[i] : "-", i * col + 2,
+                               land ? 15 : 17, col - 4, 18, FONT_12, C_TEXT,
+                               LV_TEXT_ALIGN_CENTER);
+        lv_label_set_long_mode(*values[i], LV_LABEL_LONG_SCROLL_CIRCULAR);
     }
 
-    MakeBottomNav(root, PAGE_NAV);
+    MakeBottomNav(root, PAGE_APPS);
 }
 
 void NovaDisplay::BuildBtMusic() {
+    if (music_timer_) { lv_timer_del(music_timer_); music_timer_ = nullptr; }
+
     lv_obj_t* root = NewRoot();
+    lv_obj_set_style_bg_color(root, C_BG, LV_PART_MAIN);
     MakeHeader(root, "MUSIK HP");
 
     std::string title = "--", artist = "--";
     bool playing = false;
-    if (callbacks_.get_ble_music) {
-        callbacks_.get_ble_music(title, artist, playing);
+    if (callbacks_.get_ble_music) callbacks_.get_ble_music(title, artist, playing);
+    bool connected = false;
+    std::string ble_name, ble_mac;
+    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, ble_name, ble_mac);
+
+    // No local/demo tracks: the player is a mirror of Chronos/phone data.
+    if (!connected || title.empty() || title == "--") {
+        title = connected ? "Tidak ada musik" : "HP tidak terhubung";
+        artist = connected ? "Putar musik di HP" : "Sambungkan lewat Chronos";
+        playing = false;
+    }
+    music_playing_ = playing;
+
+    bool land = (width_ > height_);
+    int art_w = land ? width_ - 16 : 224;
+    int art_h = land ? 96 : 140;
+    int art_x = 8, art_y = 40;
+    lv_obj_t* art = MakePanel(root, art_x, art_y, art_w, art_h, C_PANEL, C_BORDER, 16);
+    music_art_ = art;
+    lv_obj_set_style_bg_grad_color(art, lv_color_hex(0x162033), 0);
+    lv_obj_set_style_bg_grad_dir(art, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_pad_all(art, 0, LV_PART_MAIN);
+
+    // Full-card equalizer: bars fill the entire art card, top to bottom.
+    int bar_top = art_h - 8;
+    int bar_gap = 2;
+    int bar_w = (art_w - 16) / 17 - bar_gap;
+    if (bar_w < 3) bar_w = 3;
+    int seg_h = (art_h - 16) / 10;
+    if (seg_h < 4) seg_h = 4;
+    int rows = 10;
+    int step = seg_h + 1;
+    music_bar_rows_ = rows;
+    for (int i = 0; i < 17; i++) {
+        for (int j = 0; j < rows; j++) {
+            uint32_t tint = i < 6 ? 0x22D3EE : i < 12 ? 0x34D399 : 0xF59E0B;
+            lv_obj_t* seg = lv_obj_create(art);
+            lv_obj_set_pos(seg, 8 + i * (bar_w + bar_gap), bar_top - j * step);
+            lv_obj_set_size(seg, bar_w, seg_h);
+            lv_obj_set_style_radius(seg, 2, 0);
+            lv_obj_set_style_border_width(seg, 0, 0);
+            lv_obj_set_style_bg_color(seg, lv_color_hex(tint), 0);
+            lv_obj_set_style_bg_opa(seg, LV_OPA_20, 0);
+            lv_obj_clear_flag(seg, LV_OBJ_FLAG_SCROLLABLE);
+            music_bars_[i][j] = seg;
+        }
     }
 
-    bool is_land = (width_ > 240);
-    int content_w = is_land ? 300 : 216;
-    int content_x = (width_ - content_w) / 2;
+    int info_x = 8;
+    int info_w = land ? width_ - 16 : 224;
+    int title_y = land ? 139 : 186;
+    music_title_lbl_ = MakeLabel(root, title.c_str(), info_x, title_y, info_w, 20, FONT_14, C_TEXT);
+    lv_label_set_long_mode(music_title_lbl_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    music_artist_lbl_ = MakeLabel(root, artist.c_str(), info_x, title_y + (land ? 16 : 22), info_w, 14, FONT_10, C_MUTED);
+    lv_label_set_long_mode(music_artist_lbl_, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
-    int card_y = 38;
-    int card_h = is_land ? 164 : 236;
-    lv_obj_t* card = MakePanel(root, content_x, card_y, content_w, card_h, C_PANEL, C_AMBER, 12);
+    auto ctl = [&](int x, int y, int w, int h, const char* sym, lv_color_t bg, lv_color_t fg, int cmd) {
+        lv_obj_t* b = lv_btn_create(root);
+        lv_obj_set_pos(b, x, y);
+        lv_obj_set_size(b, w, h);
+        StyleButton(b, bg, C_BORDER, 12);
+        lv_obj_t* l = lv_label_create(b);
+        lv_obj_set_style_text_font(l, FONT_ICON, 0);
+        lv_label_set_text(l, sym);
+        lv_obj_set_style_text_color(l, fg, 0);
+        lv_obj_center(l);
+        lv_obj_set_user_data(b, (void*)(intptr_t)cmd);
+        lv_obj_add_event_cb(b, [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* target = (lv_obj_t*)lv_event_get_target(e);
+            int cmd = (int)(intptr_t)lv_obj_get_user_data(target);
+            if (!self) return;
+            if (cmd == 1) {
+                self->music_playing_ = !self->music_playing_;
+                if (self->music_play_lbl_) {
+                    lv_label_set_text(self->music_play_lbl_,
+                                      self->music_playing_ ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
+                    lv_obj_center(self->music_play_lbl_);
+                }
+            }
+            if (self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(cmd);
+            if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+        }, LV_EVENT_CLICKED, this);
+        return l;
+    };
 
-    // Album art / Disc icon
-    int art_y = is_land ? 12 : 16;
-    int art_x = is_land ? 16 : (content_w / 2 - 24);
-    MakeIcon(card, ICON_AUDIO, art_x, art_y, C_AMBER, is_land ? 36 : 48);
+    int ctl_y = land ? 171 : 240;
+    int ctl_h = land ? 30 : 38;
+    int cx = width_ / 2;
+    music_play_lbl_ = ctl(cx - 20, ctl_y, 40, ctl_h,
+                          music_playing_ ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW,
+                          C_AMBER, C_BG, 1);
+    ctl(cx - 66, ctl_y, 42, ctl_h, MATERIAL_SYMBOLS_SKIP_PREVIOUS, C_PANEL_2, C_TEXT, 2);
+    ctl(cx + 26, ctl_y, 42, ctl_h, MATERIAL_SYMBOLS_SKIP_NEXT, C_PANEL_2, C_TEXT, 3);
+    ctl(8, ctl_y, 38, ctl_h, MATERIAL_SYMBOLS_VOLUME_DOWN, C_PANEL_2, C_TEXT, 5);
+    ctl(width_ - 46, ctl_y, 38, ctl_h, MATERIAL_SYMBOLS_VOLUME_UP, C_PANEL_2, C_TEXT, 4);
 
-    int text_x = is_land ? 70 : 10;
-    int text_w = is_land ? (content_w - 80) : (content_w - 20);
-
-    // Title & Artist
-    lv_obj_t* t_lbl = MakeCenteredLabel(card, title.empty() ? "Tidak Ada Musik" : title.c_str(), 
-                                        text_x, is_land ? 14 : 74, text_w, 22, FONT_14, C_TEXT);
-    lv_label_set_long_mode(t_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-    lv_obj_t* a_lbl = MakeCenteredLabel(card, artist.empty() ? "Buka Spotify/YouTube di HP" : artist.c_str(), 
-                                        text_x, is_land ? 38 : 98, text_w, 18, FONT_12, C_MUTED);
-    lv_label_set_long_mode(a_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-    // Media Control Buttons (Prev, Play/Pause, Next) with clean 16px separation
-    int btn_y = is_land ? 74 : 126;
-    int btn_w = 42, btn_h = 36;
-    int center_btn_x = content_w / 2;
-
-    // Previous Button (left of play_btn with 16px gap)
-    lv_obj_t* prev_btn = lv_btn_create(card);
-    lv_obj_set_size(prev_btn, btn_w, btn_h);
-    lv_obj_set_pos(prev_btn, center_btn_x - 84, btn_y);
-    StyleButton(prev_btn, C_PANEL_2, C_BORDER, 8);
-    lv_obj_t* p_icon = lv_label_create(prev_btn);
-    lv_obj_set_style_text_font(p_icon, FONT_ICON, 0);
-    lv_label_set_text(p_icon, MATERIAL_SYMBOLS_SKIP_PREVIOUS);
-    lv_obj_set_style_text_color(p_icon, C_TEXT, 0);
-    lv_obj_center(p_icon);
-    lv_obj_add_event_cb(prev_btn, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self && self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(2); // PREV
-        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-    }, LV_EVENT_CLICKED, this);
-
-    // Play/Pause Button
-    lv_obj_t* play_btn = lv_btn_create(card);
-    lv_obj_set_size(play_btn, 52, 42);
-    lv_obj_set_pos(play_btn, center_btn_x - 26, btn_y - 3);
-    StyleButton(play_btn, C_AMBER, C_AMBER, 10);
-    lv_obj_t* play_icon = lv_label_create(play_btn);
-    lv_obj_set_style_text_font(play_icon, FONT_ICON, 0);
-    lv_label_set_text(play_icon, playing ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
-    lv_obj_set_style_text_color(play_icon, C_BG, 0);
-    lv_obj_center(play_icon);
-    lv_obj_add_event_cb(play_btn, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self && self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(1); // TOGGLE PLAY/PAUSE
-        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-    }, LV_EVENT_CLICKED, this);
-
-    // Next Button (right of play_btn with 16px gap)
-    lv_obj_t* next_btn = lv_btn_create(card);
-    lv_obj_set_size(next_btn, btn_w, btn_h);
-    lv_obj_set_pos(next_btn, center_btn_x + 42, btn_y);
-    StyleButton(next_btn, C_PANEL_2, C_BORDER, 8);
-    lv_obj_t* n_icon = lv_label_create(next_btn);
-    lv_obj_set_style_text_font(n_icon, FONT_ICON, 0);
-    lv_label_set_text(n_icon, MATERIAL_SYMBOLS_SKIP_NEXT);
-    lv_obj_set_style_text_color(n_icon, C_TEXT, 0);
-    lv_obj_center(n_icon);
-    lv_obj_add_event_cb(next_btn, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self && self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(3); // NEXT
-        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-    }, LV_EVENT_CLICKED, this);
-
-    // Volume Buttons
-    int vol_y = is_land ? 122 : 180;
-    MakeButton(card, "VOL -", center_btn_x - 56, vol_y, 50, 26, C_PANEL_2, C_BORDER, C_TEXT, FONT_10, [](lv_event_t* e) {
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self && self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(5); // VOL DOWN
-        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-    }, this);
-
-    MakeButton(card, "VOL +", center_btn_x + 6, vol_y, 50, 26, C_PANEL_2, C_BORDER, C_TEXT, FONT_10, [](lv_event_t* e) {
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self && self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(4); // VOL UP
-        if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-    }, this);
+    music_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+        if (!self || self->GetCurrentPage() != PAGE_BT_MUSIC) {
+            if (self) self->music_timer_ = nullptr;
+            lv_timer_del(t);
+            return;
+        }
+        static unsigned frame = 0;
+        const float phase = (frame++ % 120) * 0.05235988f;
+        for (int i = 0; i < 17; ++i) {
+            float wave = 0.5f + 0.5f * sinf(i * 1.41f - phase * 12);
+            float beat = 0.65f + 0.35f * cosf(phase * 24 + i * 0.32f);
+            int maxRows = self->music_bar_rows_;
+            int height = self->music_playing_ ? 1 + int((maxRows - 1) * wave * beat) : 1;
+            for (int j = 0; j < maxRows; ++j) {
+                lv_obj_t* seg = self->music_bars_[i][j];
+                if (!seg) continue;
+                lv_obj_set_style_bg_opa(seg, j < height ? LV_OPA_COVER : LV_OPA_10, 0);
+            }
+        }
+    }, 32, this);
 
     MakeBottomNav(root, PAGE_BT_MUSIC);
 }
@@ -960,7 +1133,6 @@ void NovaDisplay::BuildNotif() {
     int content_x = (width_ - content_w) / 2;
 
     if (notif_count == 0) {
-        // Empty state card
         int card_y = 38;
         int card_h = is_land ? 164 : 236;
         lv_obj_t* card = MakePanel(root, content_x, card_y, content_w, card_h, C_PANEL, C_CYAN, 12);
@@ -970,10 +1142,9 @@ void NovaDisplay::BuildNotif() {
         int text_w = is_land ? (content_w - 90) : (content_w - 20);
 
         MakeCenteredLabel(card, "Tidak Ada Notifikasi", text_x, is_land ? 36 : 100, text_w, 24, FONT_16, C_TEXT);
-        MakeCenteredLabel(card, "Notifikasi baru dari HP (WhatsApp, Telegram, SMS, dll)\nakan langsung tampil di sini dan di jidat layar.", 
+        MakeCenteredLabel(card, "Notifikasi baru dari HP (WhatsApp, Telegram, SMS, dll)\nakan langsung tampil di sini.",
                           text_x, is_land ? 66 : 130, text_w, 48, FONT_10, C_MUTED);
     } else {
-        // Scrollable list container
         int list_y = 36;
         int list_h = height_ - 67;
         lv_obj_t* list = lv_obj_create(root);
@@ -986,7 +1157,6 @@ void NovaDisplay::BuildNotif() {
         lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
         lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
-        // Header action: Total count badge + "Hapus Semua" compact button
         lv_obj_t* hbar = lv_obj_create(list);
         lv_obj_set_pos(hbar, 0, 0);
         lv_obj_set_size(hbar, content_w, 28);
@@ -1000,7 +1170,6 @@ void NovaDisplay::BuildNotif() {
         char cnt_str[32];
         snprintf(cnt_str, sizeof(cnt_str), "%d Notifikasi HP", notif_count);
         MakeLabel(hbar, cnt_str, 8, 4, content_w - 72, 18, FONT_12, C_CYAN);
-
         MakeButton(hbar, "HAPUS", content_w - 60, 3, 54, 20,
                    lv_color_hex(0x2A1215), lv_color_hex(0xEF4444), lv_color_hex(0xFCA5A5), FONT_10,
                    [](lv_event_t* e) {
@@ -1011,19 +1180,17 @@ void NovaDisplay::BuildNotif() {
                        }
                    }, this);
 
-        // Notification Cards
+        struct NotifClickCtx { NovaDisplay* self; int idx; };
         int cur_y = 38;
         for (int i = 0; i < notif_count; ++i) {
             std::string app, title, msg, time;
-            if (!callbacks_.get_ble_notif_at || !callbacks_.get_ble_notif_at(i, app, title, msg, time)) {
-                continue;
-            }
+            if (!callbacks_.get_ble_notif_at || !callbacks_.get_ble_notif_at(i, app, title, msg, time)) continue;
 
             uint32_t border_color = 0x38BDF8;
             if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos) border_color = 0x10B981;
             else if (app.find("Telegram") != std::string::npos) border_color = 0x0284C7;
             else if (app.find("Instagram") != std::string::npos) border_color = 0xEC4899;
-            else if (app.find("YouTube") != std::string::npos) border_color = 0xEF4444;
+            else if (app.find("Facebook") != std::string::npos) border_color = 0x3B82F6;
 
             int ncard_h = 88;
             lv_obj_t* ncard = MakePanel(list, 0, cur_y, content_w, ncard_h, C_PANEL, lv_color_hex(border_color), 10);
@@ -1032,39 +1199,34 @@ void NovaDisplay::BuildNotif() {
             lv_obj_set_style_bg_opa(ncard, LV_OPA_COVER, LV_STATE_PRESSED);
             lv_obj_set_style_bg_color(ncard, lv_color_hex(0x1E293B), LV_STATE_PRESSED);
 
-            // Badge row
-            MakeIcon(ncard, ICON_CHAT, 8, 8, lv_color_hex(border_color), 18);
-            std::string a_str = app.empty() ? "Aplikasi" : app;
-            MakeLabel(ncard, a_str.c_str(), 28, 8, content_w - 88, 16, FONT_12, lv_color_hex(border_color));
-            if (!time.empty()) {
-                MakeLabel(ncard, time.c_str(), content_w - 56, 8, 48, 16, FONT_10, C_MUTED);
-            }
+            // 20x20 icon: size the widget too, so it cannot overlap the app name
+            lv_obj_t* nicon = lv_image_create(ncard);
+            int nid = callbacks_.get_ble_notif_icon ? callbacks_.get_ble_notif_icon(i) : -1;
+            const lv_image_dsc_t* nic = ChronosAppIcon(app, nid);
+            lv_image_set_src(nicon, nic);
+            int niw = nic->header.w ? (int)nic->header.w : 32;
+            lv_image_set_scale(nicon, (256 * 20) / niw);
+            lv_obj_set_size(nicon, 20, 20);
+            lv_obj_set_pos(nicon, 8, 9);
 
-            // Sender / Subject
+            std::string a_str = app.empty() ? "Aplikasi" : app;
+            MakeLabel(ncard, a_str.c_str(), 34, 8, content_w - 96, 16, FONT_12, lv_color_hex(border_color));
+            if (!time.empty()) MakeLabel(ncard, time.c_str(), content_w - 56, 8, 48, 16, FONT_10, C_MUTED);
+
             lv_obj_t* s_lbl = MakeLabel(ncard, title.empty() ? "(Tanpa Subjek)" : title.c_str(), 10, 28, content_w - 20, 20, FONT_14, C_TEXT);
             lv_label_set_long_mode(s_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-            // Body: Marquee continuous scroll so long messages move and are fully readable
             lv_obj_t* b_lbl = MakeLabel(ncard, msg.empty() ? "(Pesan kosong)" : msg.c_str(), 10, 48, content_w - 76, 20, FONT_12, C_MUTED);
             lv_label_set_long_mode(b_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-
-            // Tap cue to indicate clickability
             MakeLabel(ncard, "Detail >", content_w - 52, 64, 48, 14, FONT_10, lv_color_hex(0x38BDF8));
 
-            struct NotifClickCtx {
-                NovaDisplay* self;
-                int idx;
-            };
             auto* ctx = new NotifClickCtx{this, i};
             lv_obj_add_event_cb(ncard, [](lv_event_t* e) {
-                auto* ctx = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
-                if (ctx && ctx->self) {
-                    ctx->self->ShowNotificationDetail(ctx->idx);
-                }
+                auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
+                if (c && c->self) c->self->ShowNotificationDetail(c->idx);
             }, LV_EVENT_CLICKED, ctx);
             lv_obj_add_event_cb(ncard, [](lv_event_t* e) {
-                auto* ctx = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
-                delete ctx;
+                auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
+                delete c;
             }, LV_EVENT_DELETE, ctx);
 
             cur_y += ncard_h + 8;
@@ -1287,6 +1449,103 @@ void NovaDisplay::BuildPhone() {
     MakeBottomNav(root, PAGE_PHONE);
 }
 
+void NovaDisplay::UpdateNavWidgets(const std::string& dist, const std::string& dir,
+                                   const std::string& title, const std::string& dur,
+                                   const std::string& eta, bool active, bool has_icon,
+                                   const uint8_t* icon_data) {
+    std::string shownTitle = active ? title : "Siap";
+    std::string shownStreet = active ? dir : "Mulai navigasi di HP";
+    if (shownTitle.empty()) shownTitle = "Chronos";
+    if (shownStreet.empty()) shownStreet = "Sambungkan HP lewat Chronos";
+    if (nav_text_lbl_) lv_label_set_text(nav_text_lbl_, active ? "RUTE AKTIF" : "STATUS NAVIGASI");
+    if (nav_dist_lbl_) lv_label_set_text(nav_dist_lbl_, shownTitle.c_str());
+    if (nav_dir_lbl_) lv_label_set_text(nav_dir_lbl_, shownStreet.c_str());
+    if (!dist.empty()) nav_last_dist_ = dist;
+    if (!dur.empty()) nav_last_dur_ = dur;
+    if (!eta.empty()) nav_last_eta_ = eta;
+    std::string d = dist.empty() ? nav_last_dist_ : dist;
+    std::string eta_display = eta.empty() ? nav_last_eta_ : eta;
+    if (d.empty() && !title.empty()) {
+        std::string lower = title;
+        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        if (lower.find("km") != std::string::npos || lower.find(" m") != std::string::npos ||
+            (!lower.empty() && (lower.back() == 'm' || lower.back() == 'M')))
+            d = title;
+    }
+    std::string du = dur.empty() ? nav_last_dur_ : dur;
+    auto extractDur = [](const std::string& src) -> std::string {
+        if (src.empty()) return "";
+        std::string lower = src;
+        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        const char* keys[] = {"menit", "mnt", "min", "jam", "hr"};
+        for (const char* k : keys) {
+            size_t p = lower.find(k);
+            if (p != std::string::npos) {
+                size_t start = p;
+                while (start > 0 && (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' || lower[start - 1] == '.' || lower[start - 1] == ',')) start--;
+                while (start < p && lower[start] == ' ') start++;
+                if (start < p) {
+                    return src.substr(start, p + strlen(k) - start);
+                }
+            }
+        }
+        return "";
+    };
+    if (du.empty()) du = extractDur(dir);
+    if (du.empty()) du = extractDur(eta);
+    if (nav_remain_lbl_) lv_label_set_text(nav_remain_lbl_, d.empty() ? "-" : d.c_str());
+    if (nav_dur_lbl_) lv_label_set_text(nav_dur_lbl_, du.empty() ? "-" : du.c_str());
+    if (nav_eta_lbl_) lv_label_set_text(nav_eta_lbl_, eta_display.empty() ? "-" : eta_display.c_str());
+
+    if (!nav_icon_img_) return;
+    const uint8_t* ic = (has_icon && icon_data) ? icon_data
+                                               : (last_nav_has_icon_ ? last_nav_icon_data_ : nullptr);
+    if ((ic || active) && nav_icon_buf_) {
+        if (ic) {
+            uint8_t* alpha = nav_icon_buf_;
+            for (int y = 0; y < 48; y++) {
+                for (int x = 0; x < 48; x++) {
+                    int bi = (y * 48 + x) / 8;
+                    int bp = 7 - (x % 8);
+                    uint8_t a = ((ic[bi] >> bp) & 1) ? 0xFF : 0x00;
+                    alpha[(y * 2) * 96 + x * 2] = a;
+                    alpha[(y * 2) * 96 + x * 2 + 1] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2 + 1] = a;
+                }
+            }
+        } else {
+            RenderNavIcon(last_nav_maneuver_, dir, false, nullptr);
+            uint16_t* src_px = (uint16_t*)nav_icon_buf_;
+            uint8_t* alpha = nav_icon_buf_;
+            uint16_t src_bg = src_px[0];
+            for (int y = 47; y >= 0; y--) {
+                for (int x = 47; x >= 0; x--) {
+                    uint8_t a = (src_px[y * 48 + x] != src_bg) ? 0xFF : 0x00;
+                    alpha[(y * 2) * 96 + x * 2] = a;
+                    alpha[(y * 2) * 96 + x * 2 + 1] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2] = a;
+                    alpha[(y * 2 + 1) * 96 + x * 2 + 1] = a;
+                }
+            }
+        }
+        lv_obj_set_style_image_recolor(nav_icon_img_, C_TEXT, 0);
+        lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_COVER, 0);
+        lv_image_set_src(nav_icon_img_, &nav_icon_dsc_);
+        lv_image_set_scale(nav_icon_img_, 256);
+    } else {
+        lv_image_set_src(nav_icon_img_, &chronos_img_chronos_logo);
+        lv_image_set_scale(nav_icon_img_, 512);
+        if (ui_theme_mode_ == UI_THEME_EPAPER || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) {
+            lv_obj_set_style_image_recolor(nav_icon_img_, C_TEXT, 0);
+            lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_COVER, 0);
+        } else {
+            lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_0, 0);
+        }
+    }
+    lv_obj_invalidate(nav_icon_img_);
+}
+
 void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir, const std::string& title,
                                const std::string& dur, const std::string& eta, const std::string& spd, bool active,
                                const std::string& maneuver, bool has_icon, const uint8_t* icon_data) {
@@ -1297,15 +1556,47 @@ void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir,
         memcpy(last_nav_icon_data_, icon_data, 288);
     }
     if (current_page_ == PAGE_NAV) {
-        BuildNav();
+        // Official Chronos updates navText/navDistance/navDirection and the 48x48
+        // route bitmap in place (navChanged / navIcChanged); no full screen rebuild.
+        if (!nav_text_lbl_ || !lv_obj_is_valid(nav_text_lbl_) ||
+            !nav_dist_lbl_ || !lv_obj_is_valid(nav_dist_lbl_) ||
+            !nav_dir_lbl_ || !lv_obj_is_valid(nav_dir_lbl_) ||
+            !nav_remain_lbl_ || !lv_obj_is_valid(nav_remain_lbl_) ||
+            !nav_dur_lbl_ || !lv_obj_is_valid(nav_dur_lbl_) ||
+            !nav_eta_lbl_ || !lv_obj_is_valid(nav_eta_lbl_) ||
+            !nav_icon_img_ || !lv_obj_is_valid(nav_icon_img_)) {
+            BuildNav();
+        } else {
+            UpdateNavWidgets(dist, dir, title, dur, eta, active, has_icon, icon_data);
+        }
     }
     lvgl_port_unlock();
 }
 
 void NovaDisplay::UpdateBtMusicData(const std::string& title, const std::string& artist, bool playing) {
     lvgl_port_lock(0);
-    if (current_page_ == PAGE_BT_MUSIC) {
-        BuildBtMusic();
+    music_playing_ = playing;
+    if (current_page_ != PAGE_BT_MUSIC) {
+        lvgl_port_unlock();
+        return;
+    }
+    bool connected = false;
+    std::string n, m;
+    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, n, m);
+    if (music_title_lbl_ && lv_obj_is_valid(music_title_lbl_)) {
+        if (title.empty() || title == "--") {
+            lv_label_set_text(music_title_lbl_, connected ? "Tidak ada musik" : "HP tidak terhubung");
+            if (music_artist_lbl_ && lv_obj_is_valid(music_artist_lbl_))
+                lv_label_set_text(music_artist_lbl_, connected ? "Putar musik di HP" : "Sambungkan lewat Chronos");
+        } else {
+            lv_label_set_text(music_title_lbl_, title.c_str());
+            if (music_artist_lbl_ && lv_obj_is_valid(music_artist_lbl_))
+                lv_label_set_text(music_artist_lbl_, artist.c_str());
+        }
+    }
+    if (music_play_lbl_ && lv_obj_is_valid(music_play_lbl_)) {
+        lv_label_set_text(music_play_lbl_, playing ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
+        lv_obj_center(music_play_lbl_);
     }
     lvgl_port_unlock();
 }
@@ -1388,7 +1679,7 @@ void NovaDisplay::ShowFindWatchAlert(bool active) {
     lv_obj_set_size(find_watch_modal_, width_, height_);
     lv_obj_set_pos(find_watch_modal_, 0, 0);
     lv_obj_clear_flag(find_watch_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(find_watch_modal_, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(find_watch_modal_, C_DARK, 0);
     lv_obj_set_style_bg_opa(find_watch_modal_, LV_OPA_80, 0);
     lv_obj_set_style_border_width(find_watch_modal_, 0, 0);
 
@@ -1429,6 +1720,17 @@ void NovaDisplay::ShowFindWatchAlert(bool active) {
 
 void NovaDisplay::UpdateWeatherFull(float temp, const std::string& cond, int hum, const std::string& loc, int high, int low) {
     lvgl_port_lock(0);
+    chronos_temp_ = temp;
+    chronos_cond_ = cond;
+    chronos_hum_ = hum;
+    chronos_loc_ = loc;
+    chronos_high_ = high;
+    chronos_low_ = low;
+    if (chronos_weather_lbl_ && lv_obj_is_valid(chronos_weather_lbl_)) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%.0f C", temp);
+        lv_label_set_text(chronos_weather_lbl_, buf);
+    }
     if (current_page_ == PAGE_WEATHER) {
         BuildWeather();
     }
@@ -1455,7 +1757,7 @@ void NovaDisplay::UpdateNotif() {
             lv_obj_clear_flag(top_notif_label_, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_label_set_text(top_notif_label_, "");
-            lv_obj_set_style_text_color(top_notif_icon_, lv_color_hex(0x64748B), LV_PART_MAIN);
+            lv_obj_set_style_text_color(top_notif_icon_, lv_color_hex(GetEffectiveHeaderIconColor()), LV_PART_MAIN);
             lv_obj_add_flag(top_notif_label_, LV_OBJ_FLAG_HIDDEN);
         }
         lv_obj_clear_flag(top_notif_btn_, LV_OBJ_FLAG_HIDDEN);
@@ -1496,7 +1798,7 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     lv_obj_set_size(notif_detail_modal_, width_, height_);
     lv_obj_set_pos(notif_detail_modal_, 0, 0);
     lv_obj_clear_flag(notif_detail_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(notif_detail_modal_, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(notif_detail_modal_, C_DARK, 0);
     lv_obj_set_style_bg_opa(notif_detail_modal_, LV_OPA_80, 0);
     lv_obj_set_style_border_width(notif_detail_modal_, 0, 0);
 
@@ -1514,8 +1816,15 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Header: App name + time + Close button
-    MakeIcon(card, ICON_CHAT, 10, 10, lv_color_hex(border_color), 18);
+    // Header: App name + time + Close button (official Chronos app icon)
+    lv_obj_t* dicon = lv_image_create(card);
+    int did = callbacks_.get_ble_notif_icon ? callbacks_.get_ble_notif_icon(notif_idx) : -1;
+    const lv_image_dsc_t* dic = ChronosAppIcon(app, did);
+    lv_image_set_src(dicon, dic);
+    int diw = dic->header.w ? (int)dic->header.w : 32;
+    lv_image_set_scale(dicon, (256 * 20) / diw);
+    lv_obj_set_size(dicon, 20, 20);
+    lv_obj_set_pos(dicon, 10, 10);
     MakeLabel(card, app.empty() ? "Notifikasi" : app.c_str(), 32, 10, card_w - 90, 18, FONT_12, lv_color_hex(border_color));
     if (!time.empty()) {
         MakeLabel(card, time.c_str(), card_w - 74, 10, 40, 16, FONT_10, C_MUTED);

@@ -49,6 +49,8 @@ void NovaDisplay::UpdateRgbMixerPreview() {
 }
 
 void NovaDisplay::ShowRgbMixerModal(bool is_text_color) {
+    if (ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     CloseRgbMixerModal();
     mixer_is_text_ = is_text_color;
 
@@ -76,7 +78,7 @@ void NovaDisplay::ShowRgbMixerModal(bool is_text_color) {
     rgb_modal_ = lv_obj_create(root);
     lv_obj_set_size(rgb_modal_, width_, height_);
     lv_obj_clear_flag(rgb_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(rgb_modal_, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(rgb_modal_, C_DARK, 0);
     lv_obj_set_style_bg_opa(rgb_modal_, LV_OPA_70, 0);
     lv_obj_set_style_border_width(rgb_modal_, 0, 0);
     lv_obj_set_style_radius(rgb_modal_, 0, 0);
@@ -211,7 +213,7 @@ void NovaDisplay::CloseHeaderColorModal() {
 void NovaDisplay::UpdateHeaderColorModalPreview() {
     if (!header_color_modal_)
         return;
-    lv_color_t iclr = lv_color_hex(header_icon_color_);
+    lv_color_t iclr = lv_color_hex(GetEffectiveHeaderIconColor());
     if (modal_prev_rot_)
         lv_obj_set_style_text_color(modal_prev_rot_, iclr, 0);
     if (modal_prev_br_)
@@ -229,13 +231,15 @@ void NovaDisplay::UpdateHeaderColorModalPreview() {
 }
 
 void NovaDisplay::ShowHeaderColorModal() {
+    if (ui_theme_mode_ != UI_THEME_CUSTOM)
+        return;
     CloseHeaderColorModal();
     lv_obj_t* root = lv_layer_top();
     header_color_modal_ = lv_obj_create(root);
     lv_obj_set_size(header_color_modal_, width_, height_);
     lv_obj_clear_flag(header_color_modal_,
                       (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN));
-    lv_obj_set_style_bg_color(header_color_modal_, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(header_color_modal_, C_DARK, 0);
     lv_obj_set_style_bg_opa(header_color_modal_, LV_OPA_70, 0);
     lv_obj_set_style_border_width(header_color_modal_, 0, 0);
     lv_obj_set_style_radius(header_color_modal_, 0, 0);
@@ -301,7 +305,7 @@ void NovaDisplay::ShowHeaderColorModal() {
     lv_obj_set_flex_align(prev_box, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
 
-    lv_color_t iclr = lv_color_hex(header_icon_color_);
+    lv_color_t iclr = lv_color_hex(GetEffectiveHeaderIconColor());
 
     modal_prev_rot_ = lv_label_create(prev_box);
     lv_label_set_text(modal_prev_rot_, MATERIAL_SYMBOLS_REFRESH);
@@ -464,7 +468,9 @@ void NovaDisplay::ShowGamesModal() {
         {"Minesweeper", "Hindari ranjau bom", MATERIAL_SYMBOLS_WARNING, lv_color_hex(0xEF4444),
          PAGE_MINESWEEPER, "LOGIC"},
         {"Highway Racer", "Balapan mobil jalan raya", MATERIAL_SYMBOLS_NAVIGATION,
-         lv_color_hex(0xF97316), PAGE_RACER, "SPEED"}};
+         lv_color_hex(0xF97316), PAGE_RACER, "SPEED"},
+        {"Chess", "Catur lawan AI (portrait)", MATERIAL_SYMBOLS_SPORTS_ESPORTS,
+         lv_color_hex(0xA78BFA), PAGE_CHESS, "BOARD"}};
 
     bool is_land = (width_ > 240);
     int card_w = is_land ? 296 : 226;
@@ -494,7 +500,7 @@ void NovaDisplay::ShowGamesModal() {
     // Title & Subtitle (Clean & compact, no overlap with close button)
     MakeLabel(card, is_land ? "GAME ARCADE" : "KOLEKSI GAME", 36, 4, card_w - 76, 18, FONT_14,
               C_TEXT);
-    MakeLabel(card, is_land ? "Koleksi game retro siap dimainkan" : "6 Game Retro Siap Dimainkan",
+    MakeLabel(card, is_land ? "Koleksi game retro siap dimainkan" : "7 Game Retro Siap Dimainkan",
               36, 22, card_w - 76, 14, FONT_10, C_MUTED);
 
     // Close button (X)
@@ -520,17 +526,17 @@ void NovaDisplay::ShowGamesModal() {
 
     if (is_land) {
         // === LANDSCAPE 3x2 GRID (Presisi di tengah card) ===
-        const int cols = 3;
-        const int tile_w = 90;
+        const int cols = 4;
+        const int tile_w = 68;
         const int tile_h = 76;
         const int gap_x = 6;
         const int gap_y = 6;
-        // Total grid width: 3 * 90 + 2 * 6 = 282
-        // Centered inside card_w = 296: (296 - 282) / 2 = 7 px!
-        const int start_x = 7;
+        // Total grid width: 4 * 68 + 3 * 6 = 290, centered in card_w = 296.
+        const int start_x = 3;
         const int start_y = 42;
+        const int total_games = sizeof(kGames) / sizeof(kGames[0]);
 
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < total_games; ++i) {
             int c = i % cols;
             int r = i / cols;
             int x = start_x + c * (tile_w + gap_x);
@@ -600,7 +606,8 @@ void NovaDisplay::ShowGamesModal() {
         lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
         lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
-        for (int i = 0; i < 6; ++i) {
+        const int total_games = sizeof(kGames) / sizeof(kGames[0]);
+        for (int i = 0; i < total_games; ++i) {
             lv_obj_t* card_btn = lv_btn_create(list);
             lv_obj_set_pos(card_btn, 0, i * 39);
             lv_obj_set_size(card_btn, 216, 36);
@@ -686,7 +693,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
     lv_obj_set_pos(wifi_modal_, 0, 0);
     lv_obj_set_size(wifi_modal_, width_, height_);
     lv_obj_clear_flag(wifi_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(wifi_modal_, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(wifi_modal_, C_DARK, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(wifi_modal_, LV_OPA_70, LV_PART_MAIN);
     lv_obj_set_style_border_width(wifi_modal_, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(wifi_modal_, 0, LV_PART_MAIN);
@@ -698,16 +705,15 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
     int card_w = is_land ? (width_ - 8) : 236;
     int card_h = is_land ? 224 : 276;
 
-    // 2. Kartu Dialog Mengambang (Floating Card asli XiaoZhi)
+    // 2. Kartu Dialog Mengambang (mengikuti tema aktif)
     lv_obj_t* card = lv_obj_create(wifi_modal_);
     lv_obj_set_size(card, card_w, card_h);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_style_bg_color(card, lv_color_hex(0x18181B), LV_PART_MAIN);  // Zinc 900
+    lv_obj_set_style_bg_color(card, C_PANEL, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(card, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(card, lv_color_hex(0x2563EB),
-                                  LV_PART_MAIN);  // Vibrant Blue Border
-    lv_obj_set_style_radius(card, 12, LV_PART_MAIN);
+    lv_obj_set_style_border_width(card, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(card, C_BORDER, LV_PART_MAIN);
+    lv_obj_set_style_radius(card, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 12, LV_PART_MAIN);
     lv_obj_set_style_pad_all(card, 4, LV_PART_MAIN);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -725,19 +731,19 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
         lv_obj_t* h_icon = lv_label_create(header);
         lv_obj_set_style_text_font(h_icon, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(h_icon, MATERIAL_SYMBOLS_WIFI);
-        lv_obj_set_style_text_color(h_icon, lv_color_hex(0x38BDF8), LV_PART_MAIN);
+        lv_obj_set_style_text_color(h_icon, C_CYAN, LV_PART_MAIN);
         lv_obj_align(h_icon, LV_ALIGN_LEFT_MID, 2, 0);
 
         lv_obj_t* h_title = lv_label_create(header);
         lv_obj_set_style_text_font(h_title, FONT_12, LV_PART_MAIN);
-        lv_obj_set_style_text_color(h_title, lv_color_white(), LV_PART_MAIN);
+        lv_obj_set_style_text_color(h_title, C_TEXT, LV_PART_MAIN);
         lv_label_set_text(h_title, is_manual ? "Tambah Jaringan Wi-Fi" : "Sambung Wi-Fi");
         lv_obj_align(h_title, LV_ALIGN_LEFT_MID, 22, 0);
 
         lv_obj_t* close_btn = lv_btn_create(header);
         lv_obj_set_size(close_btn, 24, 20);
         lv_obj_align(close_btn, LV_ALIGN_RIGHT_MID, 0, 0);
-        StyleButton(close_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 4);
+        StyleButton(close_btn, C_PANEL_2, C_BORDER, 4);
         lv_obj_t* close_lbl = lv_label_create(close_btn);
         lv_obj_set_style_text_font(close_lbl, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
@@ -764,7 +770,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_obj_set_pos(ssid_lbl, 4, 26);
             lv_obj_set_size(ssid_lbl, card_w - 16, 20);
             lv_obj_set_style_text_font(ssid_lbl, FONT_12, LV_PART_MAIN);
-            lv_obj_set_style_text_color(ssid_lbl, lv_color_hex(0xFDE047), LV_PART_MAIN);
+            lv_obj_set_style_text_color(ssid_lbl, C_CYAN, LV_PART_MAIN);
             lv_label_set_long_mode(ssid_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
             lv_label_set_text_fmt(ssid_lbl, "SSID: %s", default_ssid.c_str());
 
@@ -774,19 +780,19 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_textarea_set_one_line(wifi_password_input_, true);
             lv_textarea_set_password_mode(wifi_password_input_, !wifi_pwd_visible_);
             lv_textarea_set_placeholder_text(wifi_password_input_, "Kata sandi...");
-            lv_obj_set_style_bg_color(wifi_password_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_password_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_password_input_, lv_color_hex(0x3B82F6),
+            lv_obj_set_style_bg_color(wifi_password_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_password_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_password_input_, C_CYAN,
                                           LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_password_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_password_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_password_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_password_input_, FONT_12, LV_PART_MAIN);
             lv_obj_set_style_pad_all(wifi_password_input_, 4, LV_PART_MAIN);
 
             lv_obj_t* eye_btn = lv_btn_create(card);
             lv_obj_set_pos(eye_btn, 156, 50);
             lv_obj_set_size(eye_btn, 34, 30);
-            StyleButton(eye_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+            StyleButton(eye_btn, C_PANEL_2, C_BORDER, 6);
             lv_obj_t* eye_lbl = lv_label_create(eye_btn);
             lv_obj_set_style_text_font(eye_lbl, FONT_ICON, LV_PART_MAIN);
             lv_label_set_text(
@@ -855,11 +861,11 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_obj_set_size(wifi_ssid_input_, 144, 28);
             lv_textarea_set_one_line(wifi_ssid_input_, true);
             lv_textarea_set_placeholder_text(wifi_ssid_input_, "Nama SSID...");
-            lv_obj_set_style_bg_color(wifi_ssid_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_ssid_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_ssid_input_, lv_color_hex(0x3B82F6), LV_PART_MAIN);
+            lv_obj_set_style_bg_color(wifi_ssid_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_ssid_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_ssid_input_, C_CYAN, LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_ssid_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_ssid_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_ssid_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_ssid_input_, FONT_10, LV_PART_MAIN);
             lv_obj_set_style_pad_all(wifi_ssid_input_, 3, LV_PART_MAIN);
 
@@ -869,19 +875,19 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_textarea_set_one_line(wifi_password_input_, true);
             lv_textarea_set_password_mode(wifi_password_input_, !wifi_pwd_visible_);
             lv_textarea_set_placeholder_text(wifi_password_input_, "Sandi...");
-            lv_obj_set_style_bg_color(wifi_password_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_password_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_password_input_, lv_color_hex(0x3B82F6),
+            lv_obj_set_style_bg_color(wifi_password_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_password_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_password_input_, C_CYAN,
                                           LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_password_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_password_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_password_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_password_input_, FONT_10, LV_PART_MAIN);
             lv_obj_set_style_pad_all(wifi_password_input_, 3, LV_PART_MAIN);
 
             lv_obj_t* eye_btn = lv_btn_create(card);
             lv_obj_set_pos(eye_btn, 276, 26);
             lv_obj_set_size(eye_btn, 28, 28);
-            StyleButton(eye_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+            StyleButton(eye_btn, C_PANEL_2, C_BORDER, 6);
             lv_obj_t* eye_lbl = lv_label_create(eye_btn);
             lv_obj_set_style_text_font(eye_lbl, FONT_ICON, LV_PART_MAIN);
             lv_label_set_text(
@@ -970,19 +976,19 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
         lv_obj_t* h_icon = lv_label_create(header);
         lv_obj_set_style_text_font(h_icon, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(h_icon, MATERIAL_SYMBOLS_WIFI);
-        lv_obj_set_style_text_color(h_icon, lv_color_hex(0x38BDF8), LV_PART_MAIN);
+        lv_obj_set_style_text_color(h_icon, C_CYAN, LV_PART_MAIN);
         lv_obj_align(h_icon, LV_ALIGN_LEFT_MID, 4, 0);
 
         lv_obj_t* h_title = lv_label_create(header);
         lv_obj_set_style_text_font(h_title, FONT_12, LV_PART_MAIN);
-        lv_obj_set_style_text_color(h_title, lv_color_white(), LV_PART_MAIN);
+        lv_obj_set_style_text_color(h_title, C_TEXT, LV_PART_MAIN);
         lv_label_set_text(h_title, is_manual ? "Tambah Jaringan" : "Sambung Wi-Fi");
         lv_obj_align(h_title, LV_ALIGN_LEFT_MID, 28, 0);
 
         lv_obj_t* close_btn = lv_btn_create(header);
         lv_obj_set_size(close_btn, 28, 24);
         lv_obj_align(close_btn, LV_ALIGN_RIGHT_MID, -2, 0);
-        StyleButton(close_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+        StyleButton(close_btn, C_PANEL_2, C_BORDER, 6);
         lv_obj_t* close_lbl = lv_label_create(close_btn);
         lv_obj_set_style_text_font(close_lbl, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
@@ -1020,19 +1026,19 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_textarea_set_one_line(wifi_password_input_, true);
             lv_textarea_set_password_mode(wifi_password_input_, !wifi_pwd_visible_);
             lv_textarea_set_placeholder_text(wifi_password_input_, "Kata sandi...");
-            lv_obj_set_style_bg_color(wifi_password_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_password_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_password_input_, lv_color_hex(0x3B82F6),
+            lv_obj_set_style_bg_color(wifi_password_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_password_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_password_input_, C_CYAN,
                                           LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_password_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_password_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_password_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_password_input_, FONT_12, LV_PART_MAIN);
 
             // Tombol Intip Sandi
             lv_obj_t* eye_btn = lv_btn_create(card);
             lv_obj_set_pos(eye_btn, 180, 54);
             lv_obj_set_size(eye_btn, 44, 32);
-            StyleButton(eye_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+            StyleButton(eye_btn, C_PANEL_2, C_BORDER, 6);
             lv_obj_t* eye_lbl = lv_label_create(eye_btn);
             lv_obj_set_style_text_font(eye_lbl, FONT_ICON, LV_PART_MAIN);
             lv_label_set_text(
@@ -1066,8 +1072,8 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
 
             // Tombol Aksi: Batal & Hubungkan
             MakeButton(
-                card, "BATAL", 6, 92, 80, 30, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B),
-                lv_color_white(), FONT_12,
+                card, "BATAL", 6, 92, 80, 30, C_PANEL_2, C_BORDER,
+                C_TEXT, FONT_12,
                 [](lv_event_t* ev) {
                     if (lv_event_get_code(ev) != LV_EVENT_CLICKED)
                         return;
@@ -1103,11 +1109,11 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_obj_set_size(wifi_ssid_input_, 218, 28);
             lv_textarea_set_one_line(wifi_ssid_input_, true);
             lv_textarea_set_placeholder_text(wifi_ssid_input_, "Nama SSID / Kode...");
-            lv_obj_set_style_bg_color(wifi_ssid_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_ssid_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_ssid_input_, lv_color_hex(0x3B82F6), LV_PART_MAIN);
+            lv_obj_set_style_bg_color(wifi_ssid_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_ssid_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_ssid_input_, C_CYAN, LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_ssid_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_ssid_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_ssid_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_ssid_input_, FONT_12, LV_PART_MAIN);
 
             wifi_password_input_ = lv_textarea_create(card);
@@ -1116,18 +1122,18 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
             lv_textarea_set_one_line(wifi_password_input_, true);
             lv_textarea_set_password_mode(wifi_password_input_, !wifi_pwd_visible_);
             lv_textarea_set_placeholder_text(wifi_password_input_, "Kata Sandi (opsional)...");
-            lv_obj_set_style_bg_color(wifi_password_input_, lv_color_hex(0x27272A), LV_PART_MAIN);
-            lv_obj_set_style_text_color(wifi_password_input_, lv_color_white(), LV_PART_MAIN);
-            lv_obj_set_style_border_color(wifi_password_input_, lv_color_hex(0x3B82F6),
+            lv_obj_set_style_bg_color(wifi_password_input_, C_PANEL_2, LV_PART_MAIN);
+            lv_obj_set_style_text_color(wifi_password_input_, C_TEXT, LV_PART_MAIN);
+            lv_obj_set_style_border_color(wifi_password_input_, C_CYAN,
                                           LV_PART_MAIN);
             lv_obj_set_style_border_width(wifi_password_input_, 1, LV_PART_MAIN);
-            lv_obj_set_style_radius(wifi_password_input_, 6, LV_PART_MAIN);
+            lv_obj_set_style_radius(wifi_password_input_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0 : 6, LV_PART_MAIN);
             lv_obj_set_style_text_font(wifi_password_input_, FONT_12, LV_PART_MAIN);
 
             lv_obj_t* eye_btn = lv_btn_create(card);
             lv_obj_set_pos(eye_btn, 180, 64);
             lv_obj_set_size(eye_btn, 44, 28);
-            StyleButton(eye_btn, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B), 6);
+            StyleButton(eye_btn, C_PANEL_2, C_BORDER, 6);
             lv_obj_t* eye_lbl = lv_label_create(eye_btn);
             lv_obj_set_style_text_font(eye_lbl, FONT_ICON, LV_PART_MAIN);
             lv_label_set_text(

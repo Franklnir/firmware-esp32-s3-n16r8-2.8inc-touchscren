@@ -81,6 +81,8 @@ void ChronchiDisplay::init(int width, int height) {
     }
 
     createHomeScreen();
+    createAppGridScreen();
+    createSettingsScreen();
     createQrScreen();
     createNavScreen();
     createNotifScreen();
@@ -296,7 +298,7 @@ void ChronchiDisplay::updateResolution() {
         lv_obj_align(bright_overlay_card_, LV_ALIGN_TOP_MID, 0, is_landscape ? 30 : 36);
     }
 
-    lv_obj_t* screens[] = {home_screen_, qr_screen_, nav_screen_, notif_screen_, weather_screen_, music_screen_, status_screen_, alert_screen_};
+    lv_obj_t* screens[] = {home_screen_, qr_screen_, nav_screen_, notif_screen_, weather_screen_, music_screen_, status_screen_, alert_screen_, app_grid_screen_, settings_screen_};
     for (lv_obj_t* scr : screens) {
         if (!scr) continue;
         lv_obj_set_size(scr, width_, height_);
@@ -748,9 +750,9 @@ void ChronchiDisplay::createBottomNav() {
     lv_obj_set_style_text_color(home_lbl, lv_color_hex(0x38BDF8), 0);
     lv_obj_center(home_lbl);
     lv_obj_add_event_cb(home_btn, [](lv_event_t* e) {
-        (void)e;
-        Board::GetInstance().SwitchToMode(2); // Langsung ke Beranda Nova Mini OS
-    }, LV_EVENT_CLICKED, nullptr);
+        auto* disp = static_cast<ChronchiDisplay*>(lv_event_get_user_data(e));
+        if (disp) disp->showHome();
+    }, LV_EVENT_CLICKED, this);
 
     // 3. Recent Apps Button (▢)
     lv_obj_t* recent_btn = lv_button_create(chronchi_bottom_nav_);
@@ -777,9 +779,7 @@ void ChronchiDisplay::createBottomNav() {
 
     lv_obj_add_event_cb(recent_btn, [](lv_event_t* e) {
         auto* disp = static_cast<ChronchiDisplay*>(lv_event_get_user_data(e));
-        if (disp) {
-            disp->ShowRecentAppsModal();
-        }
+        if (disp) disp->showAppGrid();
     }, LV_EVENT_CLICKED, this);
 }
 

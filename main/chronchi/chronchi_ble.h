@@ -11,10 +11,12 @@
 
 #if CONFIG_BT_ENABLED
 #include <esp_bt.h>
+#include <esp_bt_device.h>
 #include <esp_bt_main.h>
 #include <esp_gap_ble_api.h>
 #include <esp_gatt_common_api.h>
 #include <esp_gatts_api.h>
+#include <esp_mac.h>
 #endif
 
 #include <freertos/FreeRTOS.h>
@@ -162,9 +164,11 @@ public:
 
     bool begin(const char* device_name = "Chronchi");
     void stop();
+    void shutdownStack();
     void loop();
     bool isConnected() const;
     bool isSubscribed() const;
+    std::string getAddress() const;
 
     void setBattery(uint8_t level, bool charging);
 
@@ -279,6 +283,7 @@ private:
     // Advertising params
     esp_ble_adv_params_t _adv_params = {};
     uint8_t _adv_config_done = 0;
+    bool _adv_ready = false;
     bool _advertising = false;
 
     // Battery
@@ -294,6 +299,7 @@ private:
     ChronchiPhoneStatus _phoneStatus;
     ChronchiMusic _music;
     mutable std::mutex _dataMutex;
+    mutable std::mutex _loopMutex;
 
     // Reassembly buffers
     QueueHandle_t _rx_queue = nullptr;

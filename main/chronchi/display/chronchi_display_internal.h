@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <cmath>
 
+#include "../assets/chronos_icons.h"
+
 LV_FONT_DECLARE(font_material_symbols_20_4);
 
 extern "C" {
@@ -53,6 +55,9 @@ bool qrcodegen_getModule(const uint8_t qrcode[], int x, int y);
 #define TAG "ChronchiDisplay"
 
 LV_FONT_DECLARE(lv_font_montserrat_24);
+LV_FONT_DECLARE(lv_font_montserrat_48);
+LV_FONT_DECLARE(lv_font_montserrat_20);
+LV_FONT_DECLARE(lv_font_montserrat_16);
 
 struct BackgroundTheme {
     uint32_t bg;
