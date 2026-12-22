@@ -987,5 +987,341 @@ void NovaDisplay::BuildSnake() {
 }
 
 // ============================================================================
+// --- GAME SIMON SAYS (MEMORY AUDIO-VISUAL) IMPLEMENTATION ---
+// ============================================================================
+
+namespace {
+struct SimonState {
+    static constexpr int kMaxSeq = 64;
+    uint8_t seq[kMaxSeq] = {};
+    int seq_len = 0;
+    int play_idx = 0;
+    int input_idx = 0;
+    int best = 0;
+    int lit_pad = -1;
+    bool showing = false;
+    bool input_ready = false;
+    bool game_over = false;
+    bool flash_on = false;
+    lv_obj_t* pads[4] = {};
+    lv_obj_t* round_lbl = nullptr;
+    lv_obj_t* best_lbl = nullptr;
+    lv_obj_t* status_lbl = nullptr;
+    lv_obj_t* start_btn = nullptr;
+    lv_obj_t* start_lbl = nullptr;
+    lv_timer_t* timer = nullptr;
+};
+
+static SimonState s_simon;
+
+static const uint32_t kSimonDim[4] = {0x7F1D1D, 0x064E3B, 0x1E3A8A, 0x78350F};
+static const uint32_t kSimonLit[4] = {0xEF4444, 0x10B981, 0x3B82F6, 0xF59E0B};
+
+static void SimonSetPad(int idx, bool lit) {
+    if (idx < 0 || idx >= 4 || !s_simon.pads[idx] || !lv_obj_is_valid(s_simon.pads[idx])) return;
+    lv_obj_set_style_bg_color(s_simon.pads[idx],
+                              lv_color_hex(lit ? kSimonLit[idx] : kSimonDim[idx]), LV_PART_MAIN);
+    lv_obj_set_style_border_color(s_simon.pads[idx],
+                                  lit ? lv_color_white() : lv_color_hex(kSimonLit[idx]),
+                                  LV_PART_MAIN);
+    lv_obj_set_style_border_width(s_simon.pads[idx], lit ? 3 : 2, LV_PART_MAIN);
+}
+
+static void SimonStopTimer() {
+    if (s_simon.timer) {
+        lv_timer_del(s_simon.timer);
+        s_simon.timer = nullptr;
+    }
+}
+
+static void SimonUpdateLabels(const char* status_text, lv_color_t status_col) {
+    if (s_simon.round_lbl && lv_obj_is_valid(s_simon.round_lbl)) {
+        char buf[24];
+        snprintf(buf, sizeof(buf), "RONDE: %d", s_simon.seq_len);
+        lv_label_set_text(s_simon.round_lbl, buf);
+    }
+    if (s_simon.best_lbl && lv_obj_is_valid(s_simon.best_lbl)) {
+        char buf[24];
+        snprintf(buf, sizeof(buf), "REKOR: %d", s_simon.best);
+        lv_label_set_text(s_simon.best_lbl, buf);
+    }
+    if (s_simon.status_lbl && lv_obj_is_valid(s_simon.status_lbl) && status_text) {
+        lv_label_set_text(s_simon.status_lbl, status_text);
+        lv_obj_set_style_text_color(s_simon.status_lbl, status_col, LV_PART_MAIN);
+    }
+}
+}  // namespace
+
+void NovaDisplay::BuildSimon() {
+    SimonStopTimer();
+    s_simon = SimonState{};
+    {
+        Settings prefs("game_simon", false);
+        s_simon.best = prefs.GetInt("best", 0);
+    }
+
+    lv_obj_t* root = NewRoot();
+    MakeHeader(root, "SIMON SAYS", true);
+
+    bool is_land = (width_ > 240);
+
+    // Score / Status bar
+    if (is_land) {
+        lv_obj_t* info = MakePanel(root, 8, 40, 108, 162, C_PANEL, C_BORDER, 10);
+        s_simon.round_lbl = MakeLabel(info, "RONDE: 0", 8, 10, 92, 16, FONT_12, C_CYAN);
+        s_simon.best_lbl = MakeLabel(info, "REKOR: 0", 8, 30, 92, 16, FONT_10, C_AMBER);
+        s_simon.status_lbl = MakeLabel(info, "Tekan MULAI\nuntuk bermain", 8, 56, 92, 44, FONT_10,
+                                       C_MUTED);
+        lv_label_set_long_mode(s_simon.status_lbl, LV_LABEL_LONG_WRAP);
+        s_simon.start_btn = MakeButton(info, "MULAI", 8, 114, 92, 34, C_CYAN, C_CYAN, C_BG, FONT_12,
+                                       nullptr, nullptr);
+        s_simon.start_lbl = lv_obj_get_child(s_simon.start_btn, 0);
+    } else {
+        lv_obj_t* bar = MakePanel(root, 8, 38, 224, 34, C_PANEL, C_BORDER, 10);
+        s_simon.round_lbl = MakeLabel(bar, "RONDE: 0", 10, 8, 96, 16, FONT_12, C_CYAN);
+        s_simon.best_lbl =
+            MakeLabel(bar, "REKOR: 0", 112, 8, 102, 16, FONT_12, C_AMBER, LV_TEXT_ALIGN_RIGHT);
+        s_simon.status_lbl =
+            MakeCenteredLabel(root, "Tekan MULAI untuk bermain", 8, 76, 224, 18, FONT_10, C_MUTED);
+        s_simon.start_btn = MakeButton(root, "MULAI", 60, 246, 120, 32, C_CYAN, C_CYAN, C_BG,
+                                       FONT_12, nullptr, nullptr);
+        s_simon.start_lbl = lv_obj_get_child(s_simon.start_btn, 0);
+    }
+
+    auto play_pad_sound = [](NovaDisplay* self, int idx) {
+        if (!self) return;
+        static const int kSounds[4] = {SOUND_PADDLE_HIT, SOUND_BRICK_HIT, SOUND_CAR_SCORE,
+                                       SOUND_MINE_FLAG};
+        self->PlaySound(kSounds[idx & 3]);
+    };
+
+    auto start_playback = [play_pad_sound](NovaDisplay* self) {
+        SimonStopTimer();
+        s_simon.showing = true;
+        s_simon.input_ready = false;
+        s_simon.play_idx = 0;
+        s_simon.flash_on = false;
+        for (int i = 0; i < 4; ++i) SimonSetPad(i, false);
+        SimonUpdateLabels("PERHATIKAN...", C_AMBER);
+        uint32_t period = (uint32_t)std::max(240, 500 - s_simon.seq_len * 22);
+        s_simon.timer = lv_timer_create(
+            [](lv_timer_t* t) {
+                auto* disp = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+                if (!disp || disp->GetCurrentPage() != PAGE_SIMON) {
+                    SimonStopTimer();
+                    return;
+                }
+                if (!s_simon.flash_on) {
+                    if (s_simon.play_idx >= s_simon.seq_len) {
+                        SimonStopTimer();
+                        s_simon.showing = false;
+                        s_simon.input_ready = true;
+                        s_simon.input_idx = 0;
+                        SimonUpdateLabels("GILIRANMU!", C_MINT);
+                        return;
+                    }
+                    int p = s_simon.seq[s_simon.play_idx];
+                    s_simon.lit_pad = p;
+                    s_simon.flash_on = true;
+                    SimonSetPad(p, true);
+                    static const int kS[4] = {SOUND_PADDLE_HIT, SOUND_BRICK_HIT, SOUND_CAR_SCORE,
+                                              SOUND_MINE_FLAG};
+                    disp->PlaySound(kS[p & 3]);
+                } else {
+                    SimonSetPad(s_simon.lit_pad, false);
+                    s_simon.lit_pad = -1;
+                    s_simon.flash_on = false;
+                    s_simon.play_idx++;
+                }
+            },
+            period, self);
+    };
+
+    // 2x2 Touch Pads
+    static const char* kPadLabels[4] = {"MERAH", "HIJAU", "BIRU", "KUNING"};
+    int grid_x = is_land ? 124 : 16;
+    int grid_y = is_land ? 40 : 98;
+    int pad_w = is_land ? 90 : 100;
+    int pad_h = is_land ? 77 : 68;
+    int gap = 8;
+
+    for (int i = 0; i < 4; ++i) {
+        int c = i % 2;
+        int r = i / 2;
+        lv_obj_t* pad = lv_btn_create(root);
+        lv_obj_set_pos(pad, grid_x + c * (pad_w + gap), grid_y + r * (pad_h + gap));
+        lv_obj_set_size(pad, pad_w, pad_h);
+        lv_obj_set_style_radius(pad, 14, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(pad, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_shadow_width(pad, 0, LV_PART_MAIN);
+        lv_obj_set_style_translate_y(pad, 1, LV_STATE_PRESSED);
+        s_simon.pads[i] = pad;
+        SimonSetPad(i, false);
+
+        lv_obj_t* pl = lv_label_create(pad);
+        lv_label_set_text(pl, kPadLabels[i]);
+        lv_obj_set_style_text_font(pl, FONT_12, LV_PART_MAIN);
+        lv_obj_set_style_text_color(pl, lv_color_white(), LV_PART_MAIN);
+        lv_obj_center(pl);
+
+        lv_obj_set_user_data(pad, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(
+            pad,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (!self || !s_simon.input_ready || s_simon.showing || s_simon.game_over) return;
+                int idx = (int)(intptr_t)lv_obj_get_user_data(
+                    (lv_obj_t*)lv_event_get_current_target(e));
+                lv_event_code_t code = lv_event_get_code(e);
+                if (code == LV_EVENT_PRESSED) {
+                    SimonSetPad(idx, true);
+                    static const int kS[4] = {SOUND_PADDLE_HIT, SOUND_BRICK_HIT, SOUND_CAR_SCORE,
+                                              SOUND_MINE_FLAG};
+                    self->PlaySound(kS[idx & 3]);
+                } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                    SimonSetPad(idx, false);
+                } else if (code == LV_EVENT_CLICKED) {
+                    SimonSetPad(idx, false);
+                    if (idx == s_simon.seq[s_simon.input_idx]) {
+                        s_simon.input_idx++;
+                        if (s_simon.input_idx >= s_simon.seq_len) {
+                            int cleared = s_simon.seq_len;
+                            if (cleared > s_simon.best) {
+                                s_simon.best = cleared;
+                                Settings prefs("game_simon", true);
+                                prefs.SetInt("best", s_simon.best);
+                            }
+                            if (s_simon.seq_len < SimonState::kMaxSeq) {
+                                s_simon.seq[s_simon.seq_len++] = (uint8_t)(esp_random() % 4);
+                            }
+                            s_simon.input_ready = false;
+                            SimonUpdateLabels("BAGUS! LANJUT...", C_CYAN);
+                            SimonStopTimer();
+                            s_simon.timer = lv_timer_create(
+                                [](lv_timer_t* t) {
+                                    auto* disp =
+                                        static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+                                    SimonStopTimer();
+                                    if (!disp || disp->GetCurrentPage() != PAGE_SIMON) return;
+                                    s_simon.showing = true;
+                                    s_simon.input_ready = false;
+                                    s_simon.play_idx = 0;
+                                    s_simon.flash_on = false;
+                                    SimonUpdateLabels("PERHATIKAN...", C_AMBER);
+                                    uint32_t period =
+                                        (uint32_t)std::max(240, 500 - s_simon.seq_len * 22);
+                                    s_simon.timer = lv_timer_create(
+                                        [](lv_timer_t* t2) {
+                                            auto* d2 = static_cast<NovaDisplay*>(
+                                                lv_timer_get_user_data(t2));
+                                            if (!d2 || d2->GetCurrentPage() != PAGE_SIMON) {
+                                                SimonStopTimer();
+                                                return;
+                                            }
+                                            if (!s_simon.flash_on) {
+                                                if (s_simon.play_idx >= s_simon.seq_len) {
+                                                    SimonStopTimer();
+                                                    s_simon.showing = false;
+                                                    s_simon.input_ready = true;
+                                                    s_simon.input_idx = 0;
+                                                    SimonUpdateLabels("GILIRANMU!", C_MINT);
+                                                    return;
+                                                }
+                                                int p = s_simon.seq[s_simon.play_idx];
+                                                s_simon.lit_pad = p;
+                                                s_simon.flash_on = true;
+                                                SimonSetPad(p, true);
+                                                static const int kS2[4] = {
+                                                    SOUND_PADDLE_HIT, SOUND_BRICK_HIT,
+                                                    SOUND_CAR_SCORE, SOUND_MINE_FLAG};
+                                                d2->PlaySound(kS2[p & 3]);
+                                            } else {
+                                                SimonSetPad(s_simon.lit_pad, false);
+                                                s_simon.lit_pad = -1;
+                                                s_simon.flash_on = false;
+                                                s_simon.play_idx++;
+                                            }
+                                        },
+                                        period, disp);
+                                },
+                                650, self);
+                            lv_timer_set_repeat_count(s_simon.timer, 1);
+                        }
+                    } else {
+                        s_simon.game_over = true;
+                        s_simon.input_ready = false;
+                        self->PlaySound(SOUND_CAR_CRASH);
+                        SimonUpdateLabels("SALAH! GAME OVER", C_RED);
+                        if (s_simon.start_lbl && lv_obj_is_valid(s_simon.start_lbl)) {
+                            lv_label_set_text(s_simon.start_lbl, "MAIN LAGI");
+                        }
+                    }
+                }
+            },
+            LV_EVENT_ALL, this);
+    }
+
+    // Wire Start/Restart button
+    (void)play_pad_sound;
+    (void)start_playback;
+    lv_obj_add_event_cb(
+        s_simon.start_btn,
+        [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (!self) return;
+            SimonStopTimer();
+            s_simon.seq_len = 1;
+            s_simon.seq[0] = (uint8_t)(esp_random() % 4);
+            s_simon.play_idx = 0;
+            s_simon.input_idx = 0;
+            s_simon.game_over = false;
+            s_simon.showing = true;
+            s_simon.input_ready = false;
+            s_simon.flash_on = false;
+            for (int i = 0; i < 4; ++i) SimonSetPad(i, false);
+            if (s_simon.start_lbl && lv_obj_is_valid(s_simon.start_lbl)) {
+                lv_label_set_text(s_simon.start_lbl, "ULANG");
+            }
+            SimonUpdateLabels("PERHATIKAN...", C_AMBER);
+            s_simon.timer = lv_timer_create(
+                [](lv_timer_t* t) {
+                    auto* disp = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+                    if (!disp || disp->GetCurrentPage() != PAGE_SIMON) {
+                        SimonStopTimer();
+                        return;
+                    }
+                    if (!s_simon.flash_on) {
+                        if (s_simon.play_idx >= s_simon.seq_len) {
+                            SimonStopTimer();
+                            s_simon.showing = false;
+                            s_simon.input_ready = true;
+                            s_simon.input_idx = 0;
+                            SimonUpdateLabels("GILIRANMU!", C_MINT);
+                            return;
+                        }
+                        int p = s_simon.seq[s_simon.play_idx];
+                        s_simon.lit_pad = p;
+                        s_simon.flash_on = true;
+                        SimonSetPad(p, true);
+                        static const int kS[4] = {SOUND_PADDLE_HIT, SOUND_BRICK_HIT,
+                                                  SOUND_CAR_SCORE, SOUND_MINE_FLAG};
+                        disp->PlaySound(kS[p & 3]);
+                    } else {
+                        SimonSetPad(s_simon.lit_pad, false);
+                        s_simon.lit_pad = -1;
+                        s_simon.flash_on = false;
+                        s_simon.play_idx++;
+                    }
+                },
+                480, self);
+        },
+        LV_EVENT_CLICKED, this);
+
+    SimonUpdateLabels("Tekan MULAI untuk bermain", C_MUTED);
+    MakeBottomNav(root, PAGE_APPS);
+}
+
+// ============================================================================
 // --- GAME BRICK BREAKER (ARKANOID) IMPLEMENTATION ---
 // ============================================================================

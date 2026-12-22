@@ -133,7 +133,8 @@ public:
         PAGE_CHESS,
         PAGE_MUSIC_SOURCE,
         PAGE_CLOUD_MUSIC,
-        PAGE_CLOUD_PLAYER
+        PAGE_CLOUD_PLAYER,
+        PAGE_SIMON
     };
 
     enum IconKind : uint8_t {
@@ -171,10 +172,24 @@ public:
 
     enum UiThemeMode : uint8_t {
         UI_THEME_CUSTOM = 0,       // Kustomisasi penuh warna, latar, teks, ikon
-        UI_THEME_EPAPER = 1,       // Tema 1: E-Paper (gaya koran tinta di kertas)
+        UI_THEME_EPAPER = 1,       // Tema 1: E-Paper 1 (koran hitam-putih tinta di kertas)
         UI_THEME_NEOBRUTALISM = 2, // Tema 2: NeoBrutalism (garis tebal hitam & bayangan tegas)
-        UI_THEME_GLASS = 3         // Tema 3: Glassmorphism (kaca transparan & cahaya aurora)
+        UI_THEME_GLASS = 3,        // Tema 3: Glassmorphism (kaca transparan & cahaya aurora)
+        UI_THEME_CLEAN_LIGHT = 4,  // Tema 4: Clean Light (putih minimalis ala iOS)
+        UI_THEME_AMOLED = 5,       // Tema 5: AMOLED Stealth (hitam pekat & garis tipis presisi)
+        UI_THEME_TERMINAL = 6,     // Tema 6: Retro Terminal (CRT hijau fosfor, sudut tajam)
+        UI_THEME_NORD = 7,         // Tema 7: Nord Frost (biru-abu Skandinavia lembut)
+        UI_THEME_CYBERPUNK = 8,    // Tema 8: Cyberpunk Neon (ungu gelap, magenta & cyan)
+        UI_THEME_COFFEE = 9,       // Tema 9: Warm Coffee / Mocha (cokelat hangat & krem emas)
+        UI_THEME_EPAPER_ORANGE = 10, // Tema 10: E-Paper 2 (Full Orange E-Ink)
+        UI_THEME_EPAPER_MATCHA = 11, // Tema 11: E-Paper 3 (E-Ink Matcha / Sage)
+        UI_THEME_MAX = UI_THEME_EPAPER_MATCHA
     };
+
+    static constexpr bool IsEpaperTheme(uint8_t mode) {
+        return mode == UI_THEME_EPAPER || mode == UI_THEME_EPAPER_ORANGE ||
+               mode == UI_THEME_EPAPER_MATCHA;
+    }
 
     NovaDisplay(const NovaCallbacks& callbacks);
     ~NovaDisplay();
@@ -251,6 +266,8 @@ public:
 
     void ShowGamesModal();
     void CloseGamesModal();
+    void ShowQuickDrawer();
+    void CloseQuickDrawer();
 
     void ShowRecentAppsModal();
     void CloseRecentAppsModal();
@@ -602,6 +619,7 @@ private:
     void BuildRadio();
     void Build2048();
     void BuildChess();
+    void BuildSimon();
     void BuildSnake();
     void BuildBrick();
     void BuildMinesweeper();

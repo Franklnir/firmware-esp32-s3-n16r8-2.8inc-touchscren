@@ -344,7 +344,11 @@ SpiLcdDisplay::SpiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
 
     ESP_LOGI(TAG, "Initialize LVGL port");
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
+#if CONFIG_IDF_TARGET_ESP32S3
+    port_cfg.task_priority = 3;
+#else
     port_cfg.task_priority = 1;
+#endif
 #if CONFIG_SOC_CPU_CORES_NUM > 1
     port_cfg.task_affinity = 1;
 #endif
@@ -355,8 +359,13 @@ SpiLcdDisplay::SpiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
         .io_handle = panel_io_,
         .panel_handle = panel_,
         .control_handle = nullptr,
+#if CONFIG_IDF_TARGET_ESP32S3
         .buffer_size = static_cast<uint32_t>(width_ * 20),
         .double_buffer = false,
+#else
+        .buffer_size = static_cast<uint32_t>(width_ * 20),
+        .double_buffer = false,
+#endif
         .trans_size = 0,
         .hres = static_cast<uint32_t>(width_),
         .vres = static_cast<uint32_t>(height_),

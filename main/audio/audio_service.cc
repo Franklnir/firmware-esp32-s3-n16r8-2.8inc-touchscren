@@ -150,23 +150,16 @@ void AudioService::Start() {
         },
         "audio_input", 2048 * 2, this, 8, &audio_input_task_handle_);
 
-    /* Start the audio output task pinned to Core 1 (isolated from Wi-Fi on Core 0) */
-#if CONFIG_IDF_TARGET_ESP32S3
-    xTaskCreatePinnedToCore([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioOutputTask();
-        vTaskDelete(NULL);
-    }, "audio_output", 4096, this, 5, &audio_output_task_handle_, 1);
-#else
+    /* Start the audio output task */
     xTaskCreate([](void* arg) {
         AudioService* audio_service = (AudioService*)arg;
         audio_service->AudioOutputTask();
         vTaskDelete(NULL);
     }, "audio_output", 4096, this, 4, &audio_output_task_handle_);
 #endif
-#endif
 
-    /* Start the opus codec task (prefer SPIRAM stack when allowed to preserve internal DMA SRAM) */
+    /* Start the opus codec task (prefer SPIRAM stack when allowed so HTTPS/TLS,
+     * EspSsl receive tasks, Wi-Fi, and BLE keep enough contiguous internal SRAM). */
 #if CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY
     if (xTaskCreateWithCaps(
             [](void* arg) {

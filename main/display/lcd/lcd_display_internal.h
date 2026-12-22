@@ -76,17 +76,47 @@ inline void StyleLcdCardSurface(lv_obj_t* obj, uint8_t mode, lv_color_t fill, lv
             lv_obj_set_style_shadow_color(obj, lv_color_black(), 0);
             lv_obj_set_style_shadow_opa(obj, LV_OPA_COVER, 0);
         }
-    } else if (mode == UI_THEME_MODE_EPAPER) {
+    } else if (IsEpaperThemeMode(mode)) {
         lv_obj_set_style_radius(obj, custom_radius > 0 ? 2 : 0, 0);
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(obj, 1, 0);
         lv_obj_set_style_border_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_shadow_width(obj, 0, 0);
+    } else if (mode == UI_THEME_MODE_TERMINAL) {
+        lv_obj_set_style_radius(obj, 0, 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(obj, 1, 0);
+        lv_obj_set_style_border_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_shadow_width(obj, 0, 0);
+    } else if (mode == UI_THEME_MODE_CYBERPUNK) {
+        lv_obj_set_style_radius(obj, custom_radius > 0 ? 3 : 0, 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(obj, 1, 0);
+        lv_obj_set_style_border_opa(obj, LV_OPA_80, 0);
         lv_obj_set_style_shadow_width(obj, 0, 0);
     } else if (mode == UI_THEME_MODE_GLASS) {
         lv_obj_set_style_radius(obj, std::max(custom_radius, 12), 0);
         lv_obj_set_style_bg_opa(obj, LV_OPA_80, 0);
         lv_obj_set_style_border_width(obj, 1, 0);
         lv_obj_set_style_border_opa(obj, LV_OPA_50, 0);
+        lv_obj_set_style_shadow_width(obj, 0, 0);
+    } else if (mode == UI_THEME_MODE_CLEAN_LIGHT || mode == UI_THEME_MODE_COFFEE) {
+        lv_obj_set_style_radius(obj, std::max(custom_radius, 10), 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(obj, 1, 0);
+        lv_obj_set_style_border_opa(obj, LV_OPA_80, 0);
+        lv_obj_set_style_shadow_width(obj, 0, 0);
+    } else if (mode == UI_THEME_MODE_AMOLED) {
+        lv_obj_set_style_radius(obj, std::min(custom_radius, 6), 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(obj, 1, 0);
+        lv_obj_set_style_border_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_shadow_width(obj, 0, 0);
+    } else if (mode == UI_THEME_MODE_NORD) {
+        lv_obj_set_style_radius(obj, std::max(custom_radius, 8), 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(obj, 1, 0);
+        lv_obj_set_style_border_opa(obj, LV_OPA_70, 0);
         lv_obj_set_style_shadow_width(obj, 0, 0);
     } else {
         lv_obj_set_style_radius(obj, custom_radius, 0);
@@ -127,6 +157,9 @@ inline void ApplyLcdGlassBackdrop(lv_obj_t* screen, uint8_t mode, lv_color_t bg_
             lv_obj_set_style_radius(orb2, LV_RADIUS_CIRCLE, 0);
             lv_obj_set_style_border_width(orb2, 0, 0);
         }
+    } else if (mode == UI_THEME_MODE_CYBERPUNK) {
+        lv_obj_set_style_bg_grad_color(screen, lv_color_hex(0x1B0836), 0);
+        lv_obj_set_style_bg_grad_dir(screen, LV_GRAD_DIR_VER, 0);
     } else {
         lv_obj_set_style_bg_grad_dir(screen, LV_GRAD_DIR_NONE, 0);
     }

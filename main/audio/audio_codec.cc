@@ -4,6 +4,7 @@
 
 #include "esp_ae_eq.h"
 #include <esp_log.h>
+#include <esp_memory_utils.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -92,7 +93,9 @@ AudioCodec::~AudioCodec() {
 }
 
 void AudioCodec::OutputData(std::vector<int16_t>& data) {
-    ApplyEqualizer(data);
+    if (Board::GetInstance().IsChronchiMode()) {
+        ApplyEqualizer(data);
+    }
     Write(data.data(), data.size());
 }
 
@@ -311,9 +314,12 @@ void AudioCodec::SetOutputVolume(int volume) {
     }
     output_volume_ = volume;
     ESP_LOGI(TAG, "Set output volume to %d", output_volume_);
-    
-    Settings settings("audio", true);
-    settings.SetInt("output_volume", output_volume_);
+
+    int stack_probe = 0;
+    if (esp_ptr_internal(&stack_probe)) {
+        Settings settings("audio", true);
+        settings.SetInt("output_volume", output_volume_);
+    }
 }
 
 void AudioCodec::SetInputGain(float gain) {

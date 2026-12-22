@@ -91,7 +91,7 @@ void NovaDisplay::ShowRgbMixerModal(bool is_text_color) {
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
 
     // Title
-    MakeLabel(card, mixer_is_text_ ? "🎨 KUSTOM RGB WARNA TEKS" : "🎨 CUSTOM RGB MIXER (LATAR)", 12,
+    MakeLabel(card, mixer_is_text_ ? "Kustom RGB Teks" : "Kustom RGB Latar", 12,
               8, card_w - 24, 18, FONT_12, C_CYAN);
 
     // Preview row
@@ -124,7 +124,7 @@ void NovaDisplay::ShowRgbMixerModal(bool is_text_color) {
         lv_obj_set_size(slider, card_w - 76, 12);
         lv_slider_set_range(slider, 0, 255);
         lv_slider_set_value(slider, val, LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(slider, lv_color_hex(0x27272A), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(slider, C_PANEL_2, LV_PART_MAIN);
         lv_obj_set_style_bg_color(slider, color, LV_PART_INDICATOR);
         lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
         lv_obj_set_style_pad_all(slider, 2, LV_PART_KNOB);
@@ -266,7 +266,7 @@ void NovaDisplay::ShowHeaderColorModal() {
     lv_obj_clear_flag(card, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN));
 
     // Title
-    MakeLabel(card, "🎨 WARNA IKON HEADER", 10, 8, card_w - 46, 18, FONT_12, C_CYAN);
+    MakeLabel(card, "Warna Ikon Header", 10, 8, card_w - 46, 18, FONT_12, C_CYAN);
 
     // Close button (✕)
     lv_obj_t* close_btn = lv_btn_create(card);
@@ -275,7 +275,7 @@ void NovaDisplay::ShowHeaderColorModal() {
     StyleButton(close_btn, C_PANEL, C_BORDER, 6);
     lv_obj_set_style_pad_all(close_btn, 0, 0);
     lv_obj_t* x_lbl = lv_label_create(close_btn);
-    lv_label_set_text(x_lbl, "✕");
+    lv_label_set_text(x_lbl, "X");
     lv_obj_set_style_text_font(x_lbl, FONT_10, 0);
     lv_obj_set_style_text_color(x_lbl, C_MUTED, 0);
     lv_obj_center(x_lbl);
@@ -427,7 +427,7 @@ void NovaDisplay::ShowGamesModal() {
     lv_obj_set_pos(games_modal_, 0, 0);
     lv_obj_set_size(games_modal_, width_, height_);
     lv_obj_clear_flag(games_modal_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(games_modal_, lv_color_hex(0x020617), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(games_modal_, C_BG, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(games_modal_, LV_OPA_80, LV_PART_MAIN);
     lv_obj_set_style_border_width(games_modal_, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(games_modal_, 0, LV_PART_MAIN);
@@ -454,27 +454,70 @@ void NovaDisplay::ShowGamesModal() {
         lv_color_t color;
         Page page;
         const char* tag;
+        const char* nvs_ns;
     };
 
     static const GameItem kGames[] = {
         {"Flappy Bird", "Ketuk layar & terbang", MATERIAL_SYMBOLS_SPORTS_ESPORTS,
-         lv_color_hex(0xF59E0B), PAGE_FLAPPY, "ARCADE"},
+         lv_color_hex(0xF59E0B), PAGE_FLAPPY, "ARCADE", "flappy"},
         {"Game 2048", "Puzzle geser angka", MATERIAL_SYMBOLS_CALCULATE, lv_color_hex(0x10B981),
-         PAGE_2048, "PUZZLE"},
+         PAGE_2048, "PUZZLE", "game_2048"},
         {"Retro Snake", "Ular makan apel klasik", MATERIAL_SYMBOLS_EXPLORE, lv_color_hex(0x84CC16),
-         PAGE_SNAKE, "RETRO"},
-        {"Brick Breaker", "Pantul bola & hancurkan", MATERIAL_SYMBOLS_STAR, lv_color_hex(0x06B6D4),
-         PAGE_BRICK, "ACTION"},
+         PAGE_SNAKE, "RETRO", "game_snake"},
+        {"Brick Breaker", "Pantul bola & combo", MATERIAL_SYMBOLS_STAR, lv_color_hex(0x06B6D4),
+         PAGE_BRICK, "ACTION", "game_brick"},
         {"Minesweeper", "Hindari ranjau bom", MATERIAL_SYMBOLS_WARNING, lv_color_hex(0xEF4444),
-         PAGE_MINESWEEPER, "LOGIC"},
+         PAGE_MINESWEEPER, "LOGIC", nullptr},
         {"Highway Racer", "Balapan mobil jalan raya", MATERIAL_SYMBOLS_NAVIGATION,
-         lv_color_hex(0xF97316), PAGE_RACER, "SPEED"},
-        {"Chess", "Catur lawan AI (portrait)", MATERIAL_SYMBOLS_SPORTS_ESPORTS,
-         lv_color_hex(0xA78BFA), PAGE_CHESS, "BOARD"}};
+         lv_color_hex(0xF97316), PAGE_RACER, "SPEED", "game_racer"},
+        {"Chess", "Catur lawan AI (portrait)", MATERIAL_SYMBOLS_ROBOT_2,
+         lv_color_hex(0xA78BFA), PAGE_CHESS, "BOARD", nullptr},
+        {"Simon Says", "Ingat urutan warna & nada", MATERIAL_SYMBOLS_MUSIC_NOTE,
+         lv_color_hex(0xEC4899), PAGE_SIMON, "MEMORY", "game_simon"}};
+
+    auto read_game_best = [](const char* ns) -> int {
+        if (!ns) return 0;
+        Settings s(ns, false);
+        return s.GetInt("best", 0);
+    };
+    bool is_epaper = (IsEpaperTheme(ui_theme_mode_));
+
+    auto make_squircle_badge = [is_epaper](lv_obj_t* parent, int x, int y, int sz, int rad,
+                                           lv_color_t accent, const char* sym) {
+        lv_obj_t* box = lv_obj_create(parent);
+        lv_obj_set_pos(box, x, y);
+        lv_obj_set_size(box, sz, sz);
+        lv_obj_set_style_radius(box, rad, 0);
+        lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+        if (is_epaper) {
+            lv_obj_set_style_bg_color(box, C_PANEL, 0);
+            lv_obj_set_style_border_color(box, C_BORDER, 0);
+            lv_obj_set_style_border_width(box, 1, 0);
+        } else {
+            lv_obj_set_style_bg_color(box, accent, 0);
+            lv_obj_set_style_bg_grad_color(box, lv_color_darken(accent, 45), 0);
+            lv_obj_set_style_bg_grad_dir(box, LV_GRAD_DIR_VER, 0);
+            lv_obj_set_style_border_width(box, 0, 0);
+        }
+        lv_obj_clear_flag(box, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+        lv_obj_set_style_pad_all(box, 0, 0);
+
+        lv_obj_t* lbl = lv_label_create(box);
+        lv_label_set_text(lbl, sym);
+        lv_obj_set_style_text_font(lbl, FONT_ICON, LV_PART_MAIN);
+        if (is_epaper) {
+            lv_obj_set_style_text_color(lbl, C_TEXT, LV_PART_MAIN);
+        } else {
+            int lum = (accent.red * 30 + accent.green * 59 + accent.blue * 11) / 100;
+            lv_obj_set_style_text_color(lbl, lum > 170 ? lv_color_black() : lv_color_white(),
+                                        LV_PART_MAIN);
+        }
+        lv_obj_center(lbl);
+    };
 
     bool is_land = (width_ > 240);
-    int card_w = is_land ? 296 : 226;
-    int card_h = is_land ? 214 : 286;
+    int card_w = is_land ? 298 : 228;
+    int card_h = is_land ? 216 : 292;
     int card_x = (width_ - card_w) / 2;
     int card_y = (height_ - card_h) / 2;
 
@@ -490,24 +533,19 @@ void NovaDisplay::ShowGamesModal() {
     lv_obj_set_style_pad_all(card, 0, LV_PART_MAIN);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Header Game Icon Badge
-    lv_obj_t* head_icon = lv_label_create(card);
-    lv_label_set_text(head_icon, MATERIAL_SYMBOLS_SPORTS_ESPORTS);
-    lv_obj_set_style_text_font(head_icon, FONT_ICON, LV_PART_MAIN);
-    lv_obj_set_style_text_color(head_icon, C_AMBER, LV_PART_MAIN);
-    lv_obj_set_pos(head_icon, 10, 6);
+    // Header Squircle Game Badge
+    make_squircle_badge(card, 8, 6, 26, 8, C_AMBER, MATERIAL_SYMBOLS_SPORTS_ESPORTS);
 
     // Title & Subtitle (Clean & compact, no overlap with close button)
-    MakeLabel(card, is_land ? "GAME ARCADE" : "KOLEKSI GAME", 36, 4, card_w - 76, 18, FONT_14,
+    MakeLabel(card, "Koleksi Game", 40, 4, card_w - 78, 18, FONT_14,
               C_TEXT);
-    MakeLabel(card, is_land ? "Koleksi game retro siap dimainkan" : "7 Game Retro Siap Dimainkan",
-              36, 22, card_w - 76, 14, FONT_10, C_MUTED);
+    MakeLabel(card, "8 Game Retro Siap Dimainkan", 40, 21, card_w - 78, 14, FONT_10, C_MUTED);
 
     // Close button (X)
     lv_obj_t* close_btn = lv_btn_create(card);
-    lv_obj_set_pos(close_btn, card_w - 30, 4);
+    lv_obj_set_pos(close_btn, card_w - 32, 6);
     lv_obj_set_size(close_btn, 24, 24);
-    StyleButton(close_btn, C_PANEL_2, C_BORDER, 6);
+    StyleButton(close_btn, C_PANEL_2, C_BORDER, 8);
     lv_obj_t* close_lbl = lv_label_create(close_btn);
     lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
     lv_obj_set_style_text_font(close_lbl, FONT_ICON, LV_PART_MAIN);
@@ -525,15 +563,15 @@ void NovaDisplay::ShowGamesModal() {
         LV_EVENT_CLICKED, this);
 
     if (is_land) {
-        // === LANDSCAPE 3x2 GRID (Presisi di tengah card) ===
+        // === LANDSCAPE 4x2 GRID (Presisi di tengah card) ===
         const int cols = 4;
         const int tile_w = 68;
-        const int tile_h = 76;
+        const int tile_h = 78;
         const int gap_x = 6;
         const int gap_y = 6;
-        // Total grid width: 4 * 68 + 3 * 6 = 290, centered in card_w = 296.
-        const int start_x = 3;
-        const int start_y = 42;
+        // Total grid width: 4 * 68 + 3 * 6 = 290, centered in card_w = 298.
+        const int start_x = 4;
+        const int start_y = 40;
         const int total_games = sizeof(kGames) / sizeof(kGames[0]);
 
         for (int i = 0; i < total_games; ++i) {
@@ -547,36 +585,27 @@ void NovaDisplay::ShowGamesModal() {
             lv_obj_set_size(btn, tile_w, tile_h);
             StyleButton(btn, C_PANEL_2, C_BORDER, 10);
 
-            // Icon container box
-            lv_obj_t* icon_box = lv_obj_create(btn);
-            lv_obj_set_pos(icon_box, 6, 6);
-            lv_obj_set_size(icon_box, 26, 26);
-            lv_obj_set_style_radius(icon_box, 6, 0);
-            lv_obj_set_style_bg_color(icon_box, kGames[i].color, 0);
-            lv_obj_set_style_bg_opa(icon_box, LV_OPA_20, 0);
-            lv_obj_set_style_border_color(icon_box, kGames[i].color, 0);
-            lv_obj_set_style_border_width(icon_box, 1, 0);
-            lv_obj_clear_flag(icon_box,
-                              (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-            ClearDecoration(icon_box);
-
-            lv_obj_t* icon_lbl = lv_label_create(icon_box);
-            lv_label_set_text(icon_lbl, kGames[i].icon_sym);
-            lv_obj_set_style_text_font(icon_lbl, FONT_ICON, LV_PART_MAIN);
-            lv_obj_set_style_text_color(icon_lbl, kGames[i].color, LV_PART_MAIN);
-            lv_obj_center(icon_lbl);
+            make_squircle_badge(btn, 6, 6, 26, 8, kGames[i].color, kGames[i].icon_sym);
 
             // Category tag
-            MakeLabel(btn, kGames[i].tag, 34, 10, tile_w - 40, 14, FONT_10, kGames[i].color,
-                      LV_TEXT_ALIGN_RIGHT);
+            MakeLabel(btn, kGames[i].tag, 33, 10, tile_w - 38, 14, FONT_10,
+                      is_epaper ? C_MUTED : kGames[i].color, LV_TEXT_ALIGN_RIGHT);
 
-            // Game Name
+            // Game Name (no marquee)
             lv_obj_t* name_lbl =
-                MakeLabel(btn, kGames[i].name, 6, 36, tile_w - 12, 16, FONT_10, C_TEXT);
-            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+                MakeLabel(btn, kGames[i].name, 6, 37, tile_w - 12, 16, FONT_10, C_TEXT);
+            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_DOT);
 
-            // Play badge
-            MakeLabel(btn, "MAIN  ▶", 6, 54, tile_w - 12, 16, FONT_10, kGames[i].color);
+            // Best score or Play badge
+            char badge_buf[24];
+            int best_val = read_game_best(kGames[i].nvs_ns);
+            if (best_val > 0) {
+                snprintf(badge_buf, sizeof(badge_buf), "BEST %d", best_val);
+            } else {
+                snprintf(badge_buf, sizeof(badge_buf), "MAIN >");
+            }
+            MakeLabel(btn, badge_buf, 6, 56, tile_w - 12, 15, FONT_10,
+                      is_epaper ? C_TEXT : kGames[i].color);
 
             lv_obj_set_user_data(btn, (void*)(intptr_t)kGames[i].page);
             lv_obj_add_event_cb(
@@ -595,11 +624,10 @@ void NovaDisplay::ShowGamesModal() {
                 LV_EVENT_CLICKED, this);
         }
     } else {
-        // === PORTRAIT 6 HORIZONTAL CARDS (Presisi di tengah card) ===
-        // card_w = 226. List width = 216. Margin kiri/kanan = (226 - 216) / 2 = 5 px!
+        // === PORTRAIT SCROLLABLE CARDS ===
         lv_obj_t* list = lv_obj_create(card);
-        lv_obj_set_pos(list, 5, 38);
-        lv_obj_set_size(list, 216, 240);
+        lv_obj_set_pos(list, 6, 40);
+        lv_obj_set_size(list, card_w - 12, card_h - 46);
         lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
@@ -609,54 +637,46 @@ void NovaDisplay::ShowGamesModal() {
         const int total_games = sizeof(kGames) / sizeof(kGames[0]);
         for (int i = 0; i < total_games; ++i) {
             lv_obj_t* card_btn = lv_btn_create(list);
-            lv_obj_set_pos(card_btn, 0, i * 39);
-            lv_obj_set_size(card_btn, 216, 36);
-            StyleButton(card_btn, C_PANEL_2, C_BORDER, 8);
+            lv_obj_set_pos(card_btn, 0, i * 48);
+            lv_obj_set_size(card_btn, card_w - 12, 43);
+            StyleButton(card_btn, C_PANEL_2, C_BORDER, 10);
+            lv_obj_add_flag(card_btn, LV_OBJ_FLAG_SCROLL_CHAIN);
 
-            // Icon container box
-            lv_obj_t* icon_box = lv_obj_create(card_btn);
-            lv_obj_set_pos(icon_box, 5, 4);
-            lv_obj_set_size(icon_box, 28, 28);
-            lv_obj_set_style_radius(icon_box, 6, 0);
-            lv_obj_set_style_bg_color(icon_box, kGames[i].color, 0);
-            lv_obj_set_style_bg_opa(icon_box, LV_OPA_20, 0);
-            lv_obj_set_style_border_color(icon_box, kGames[i].color, 0);
-            lv_obj_set_style_border_width(icon_box, 1, 0);
-            lv_obj_clear_flag(icon_box,
-                              (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-            ClearDecoration(icon_box);
+            make_squircle_badge(card_btn, 6, 6, 30, 9, kGames[i].color, kGames[i].icon_sym);
 
-            lv_obj_t* icon_lbl = lv_label_create(icon_box);
-            lv_label_set_text(icon_lbl, kGames[i].icon_sym);
-            lv_obj_set_style_text_font(icon_lbl, FONT_ICON, LV_PART_MAIN);
-            lv_obj_set_style_text_color(icon_lbl, kGames[i].color, LV_PART_MAIN);
-            lv_obj_center(icon_lbl);
-
-            // Name & Subtitle
+            // Name & Subtitle (with NVS best score for Flappy)
             lv_obj_t* name_lbl =
-                MakeLabel(card_btn, kGames[i].name, 38, 3, 116, 16, FONT_12, C_TEXT);
-            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            lv_obj_t* sub_lbl =
-                MakeLabel(card_btn, kGames[i].subtitle, 38, 19, 116, 14, FONT_10, C_MUTED);
-            lv_label_set_long_mode(sub_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+                MakeLabel(card_btn, kGames[i].name, 42, 5, 134, 16, FONT_12, C_TEXT);
+            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_DOT);
 
-            // Play button pill (Presisi di sisi kanan)
+            char sub_buf[48];
+            int best_val = read_game_best(kGames[i].nvs_ns);
+            if (best_val > 0) {
+                snprintf(sub_buf, sizeof(sub_buf), "Rekor Terbaik: %d", best_val);
+            } else {
+                snprintf(sub_buf, sizeof(sub_buf), "%s", kGames[i].subtitle);
+            }
+            lv_obj_t* sub_lbl = MakeLabel(card_btn, sub_buf, 42, 23, 134, 14, FONT_10, C_MUTED);
+            lv_label_set_long_mode(sub_lbl, LV_LABEL_LONG_DOT);
+
+            // Play icon pill on right
             lv_obj_t* play_pill = lv_obj_create(card_btn);
-            lv_obj_set_pos(play_pill, 161, 7);
-            lv_obj_set_size(play_pill, 50, 22);
-            lv_obj_set_style_radius(play_pill, 6, 0);
-            lv_obj_set_style_bg_color(play_pill, kGames[i].color, 0);
-            lv_obj_set_style_bg_opa(play_pill, LV_OPA_20, 0);
-            lv_obj_set_style_border_color(play_pill, kGames[i].color, 0);
+            lv_obj_set_pos(play_pill, card_w - 46, 8);
+            lv_obj_set_size(play_pill, 26, 26);
+            lv_obj_set_style_radius(play_pill, 8, 0);
+            lv_obj_set_style_bg_color(play_pill, is_epaper ? C_PANEL : kGames[i].color, 0);
+            lv_obj_set_style_bg_opa(play_pill, is_epaper ? LV_OPA_COVER : LV_OPA_20, 0);
+            lv_obj_set_style_border_color(play_pill, is_epaper ? C_BORDER : kGames[i].color, 0);
             lv_obj_set_style_border_width(play_pill, 1, 0);
             lv_obj_clear_flag(play_pill,
                               (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
             ClearDecoration(play_pill);
 
             lv_obj_t* play_lbl = lv_label_create(play_pill);
-            lv_label_set_text(play_lbl, "MAIN ▶");
-            lv_obj_set_style_text_font(play_lbl, FONT_10, LV_PART_MAIN);
-            lv_obj_set_style_text_color(play_lbl, kGames[i].color, LV_PART_MAIN);
+            lv_label_set_text(play_lbl, MATERIAL_SYMBOLS_PLAY_ARROW);
+            lv_obj_set_style_text_font(play_lbl, FONT_ICON, LV_PART_MAIN);
+            lv_obj_set_style_text_color(play_lbl, is_epaper ? C_TEXT : kGames[i].color,
+                                        LV_PART_MAIN);
             lv_obj_center(play_lbl);
 
             lv_obj_set_user_data(card_btn, (void*)(intptr_t)kGames[i].page);
@@ -676,6 +696,169 @@ void NovaDisplay::ShowGamesModal() {
                 LV_EVENT_CLICKED, this);
         }
     }
+}
+
+static lv_obj_t* s_quick_drawer_ = nullptr;
+
+void NovaDisplay::CloseQuickDrawer() {
+    if (s_quick_drawer_ && lv_obj_is_valid(s_quick_drawer_)) {
+        lv_obj_del(s_quick_drawer_);
+    }
+    s_quick_drawer_ = nullptr;
+}
+
+void NovaDisplay::ShowQuickDrawer() {
+    CloseQuickDrawer();
+    lv_obj_t* top = lv_layer_top();
+    if (!top) return;
+
+    s_quick_drawer_ = lv_obj_create(top);
+    lv_obj_set_pos(s_quick_drawer_, 0, 0);
+    lv_obj_set_size(s_quick_drawer_, width_, height_);
+    lv_obj_clear_flag(s_quick_drawer_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_quick_drawer_, C_BG, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_quick_drawer_, LV_OPA_70, LV_PART_MAIN);
+    lv_obj_set_style_border_width(s_quick_drawer_, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_quick_drawer_, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(s_quick_drawer_, 0, LV_PART_MAIN);
+    lv_obj_add_event_cb(
+        s_quick_drawer_,
+        [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+            if ((lv_obj_t*)lv_event_get_target(e) == s_quick_drawer_) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->CloseQuickDrawer();
+            }
+        },
+        LV_EVENT_CLICKED, this);
+
+    bool is_land = (width_ > 240);
+    bool is_epaper = (IsEpaperTheme(ui_theme_mode_));
+    int pw = width_ - 12;
+    int ph = is_land ? 168 : 186;
+
+    lv_obj_t* panel = lv_obj_create(s_quick_drawer_);
+    lv_obj_set_pos(panel, 6, 6);
+    lv_obj_set_size(panel, pw, ph);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(panel, C_PANEL, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_color(panel, is_epaper ? C_BORDER : C_CYAN, LV_PART_MAIN);
+    lv_obj_set_style_border_width(panel, 2, LV_PART_MAIN);
+    lv_obj_set_style_radius(panel, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(panel, 0, LV_PART_MAIN);
+
+    MakeLabel(panel, "Panel Cepat", 12, 8, pw - 50, 18, FONT_12, C_CYAN);
+    lv_obj_t* xbtn = lv_btn_create(panel);
+    lv_obj_set_pos(xbtn, pw - 30, 6);
+    lv_obj_set_size(xbtn, 22, 22);
+    StyleButton(xbtn, C_PANEL_2, C_BORDER, 6);
+    lv_obj_t* xl = lv_label_create(xbtn);
+    lv_label_set_text(xl, MATERIAL_SYMBOLS_CLOSE);
+    lv_obj_set_style_text_font(xl, FONT_ICON, LV_PART_MAIN);
+    lv_obj_set_style_text_color(xl, C_RED, LV_PART_MAIN);
+    lv_obj_center(xl);
+    lv_obj_add_event_cb(
+        xbtn,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self) self->CloseQuickDrawer();
+        },
+        LV_EVENT_CLICKED, this);
+
+    // 1. Brightness Slider
+    MakeLabel(panel, "Kecerahan", 12, 32, 76, 14, FONT_10, C_MUTED);
+    lv_obj_t* br_slider = lv_slider_create(panel);
+    lv_obj_set_pos(br_slider, 12, 48);
+    lv_obj_set_size(br_slider, pw - 24, 12);
+    lv_slider_set_range(br_slider, 10, 100);
+    lv_slider_set_value(br_slider, brightness_, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(br_slider, C_PANEL_2, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(br_slider, C_AMBER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(br_slider, C_TEXT, LV_PART_KNOB);
+    lv_obj_add_event_cb(
+        br_slider,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* sl = (lv_obj_t*)lv_event_get_target(e);
+            if (self && sl) {
+                self->ApplyBrightness((uint8_t)lv_slider_get_value(sl), true);
+            }
+        },
+        LV_EVENT_VALUE_CHANGED, this);
+
+    // 2. Volume Slider
+    int cur_vol = callbacks_.get_volume ? callbacks_.get_volume() : 70;
+    MakeLabel(panel, "Volume Speaker", 12, 70, 100, 14, FONT_10, C_MUTED);
+    lv_obj_t* vol_slider = lv_slider_create(panel);
+    lv_obj_set_pos(vol_slider, 12, 86);
+    lv_obj_set_size(vol_slider, pw - 24, 12);
+    lv_slider_set_range(vol_slider, 0, 100);
+    lv_slider_set_value(vol_slider, cur_vol, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(vol_slider, C_PANEL_2, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(vol_slider, C_CYAN, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(vol_slider, C_TEXT, LV_PART_KNOB);
+    lv_obj_add_event_cb(
+        vol_slider,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            auto* sl = (lv_obj_t*)lv_event_get_target(e);
+            if (self && sl && self->callbacks_.set_volume) {
+                self->callbacks_.set_volume((int)lv_slider_get_value(sl));
+            }
+        },
+        LV_EVENT_VALUE_CHANGED, this);
+
+    // 3. Quick Action Row (DND, Rotasi, Monitor, Pengaturan)
+    bool dnd_on = Settings("nova", false).GetInt("dnd_en", 0) != 0;
+    int btn_y = is_land ? 114 : 118;
+    int btn_h = is_land ? 40 : 48;
+    int gap = 6;
+    int bw = (pw - 24 - gap * 3) / 4;
+
+    auto add_qbtn = [&](int idx, const char* label, bool active, lv_color_t acc,
+                        lv_event_cb_t cb) {
+        lv_obj_t* b = lv_btn_create(panel);
+        lv_obj_set_pos(b, 12 + idx * (bw + gap), btn_y);
+        lv_obj_set_size(b, bw, btn_h);
+        StyleButton(b, active ? (is_epaper ? C_TEXT : acc) : C_PANEL_2,
+                    active ? acc : C_BORDER, 10);
+        lv_obj_t* l = lv_label_create(b);
+        lv_label_set_text(l, label);
+        lv_obj_set_style_text_font(l, FONT_10, LV_PART_MAIN);
+        lv_obj_set_style_text_color(l, active ? C_BG : C_TEXT, LV_PART_MAIN);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, this);
+    };
+
+    add_qbtn(0, dnd_on ? "DND ON" : "DND", dnd_on, C_VIOLET, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (!self) return;
+        Settings s("nova", true);
+        int cur = s.GetInt("dnd_en", 0);
+        s.SetInt("dnd_en", cur ? 0 : 1);
+        if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+        self->ShowQuickDrawer();
+    });
+    add_qbtn(1, "ROTASI", false, C_CYAN, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (self) self->CloseQuickDrawer();
+        Board::GetInstance().RotateDisplay();
+    });
+    add_qbtn(2, "MONITOR", false, C_MINT, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (self) {
+            self->CloseQuickDrawer();
+            self->NavigateTo(PAGE_MONITOR);
+        }
+    });
+    add_qbtn(3, "Setelan", false, C_AMBER, [](lv_event_t* e) {
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        if (self) {
+            self->CloseQuickDrawer();
+            self->NavigateTo(PAGE_SETTINGS);
+        }
+    });
 }
 
 void NovaDisplay::ShowWifiPasswordDialog(const std::string& ssid) { ShowWifiInputDialog(ssid); }
@@ -747,7 +930,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
         lv_obj_t* close_lbl = lv_label_create(close_btn);
         lv_obj_set_style_text_font(close_lbl, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
-        lv_obj_set_style_text_color(close_lbl, lv_color_hex(0xEF4444), LV_PART_MAIN);
+        lv_obj_set_style_text_color(close_lbl, C_RED, LV_PART_MAIN);
         lv_obj_center(close_lbl);
         lv_obj_add_event_cb(
             close_btn,
@@ -825,7 +1008,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
                 LV_EVENT_CLICKED, this);
 
             MakeButton(
-                card, "BATAL", 194, 50, 52, 30, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B),
+                card, "BATAL", 194, 50, 52, 30, C_PANEL_2, C_BORDER,
                 lv_color_white(), FONT_10,
                 [](lv_event_t* ev) {
                     if (lv_event_get_code(ev) != LV_EVENT_CLICKED)
@@ -920,7 +1103,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
                 LV_EVENT_CLICKED, this);
 
             MakeButton(
-                card, "BATAL", 152, 58, 60, 26, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B),
+                card, "BATAL", 152, 58, 60, 26, C_PANEL_2, C_BORDER,
                 lv_color_white(), FONT_10,
                 [](lv_event_t* ev) {
                     if (lv_event_get_code(ev) != LV_EVENT_CLICKED)
@@ -992,7 +1175,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
         lv_obj_t* close_lbl = lv_label_create(close_btn);
         lv_obj_set_style_text_font(close_lbl, FONT_ICON, LV_PART_MAIN);
         lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
-        lv_obj_set_style_text_color(close_lbl, lv_color_hex(0xEF4444), LV_PART_MAIN);
+        lv_obj_set_style_text_color(close_lbl, C_RED, LV_PART_MAIN);
         lv_obj_center(close_lbl);
         lv_obj_add_event_cb(
             close_btn,
@@ -1166,7 +1349,7 @@ void NovaDisplay::ShowWifiInputDialog(const std::string& default_ssid) {
                 LV_EVENT_CLICKED, this);
 
             MakeButton(
-                card, "BATAL", 6, 96, 80, 28, lv_color_hex(0x3F3F46), lv_color_hex(0x52525B),
+                card, "BATAL", 6, 96, 80, 28, C_PANEL_2, C_BORDER,
                 lv_color_white(), FONT_12,
                 [](lv_event_t* ev) {
                     if (lv_event_get_code(ev) != LV_EVENT_CLICKED)

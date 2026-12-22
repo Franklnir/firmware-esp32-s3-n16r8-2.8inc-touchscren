@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "system_info.h"
 #include "wifi_board.h"
+#include <wifi_manager.h>
 #include "youtube_audio_poller.h"
 #if CONFIG_BT_ENABLED
 #include "chronchi/chronchi_ble.h"
@@ -26,6 +27,9 @@
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
 #include <driver/temperature_sensor.h>
+#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
+#include <driver/usb_serial_jtag.h>
+#endif
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
@@ -250,7 +254,7 @@ public:
         i2c_device_config_t cfg = {
             .dev_addr_length = I2C_ADDR_BIT_LEN_7,
             .device_address = addr,
-            .scl_speed_hz = 100000,
+            .scl_speed_hz = 400000,
             .scl_wait_us = 0,
             .flags = {},
         };
@@ -371,10 +375,31 @@ public:
                      saved_soc_, saved_mv_, cali_factor_);
         }
 
-        Update(true);
+        SampleTick(true);
+
+        // Dedicated 1 Hz sampling timer so EMA filters, step detection, and trend analysis
+        // run with deterministic timing regardless of active UI mode, LED toggle, or DND.
+        esp_timer_create_args_t tmr_args = {
+            .callback =
+                [](void* arg) {
+                    static_cast<LCDWikiBatteryMonitor*>(arg)->SampleTick(false);
+                },
+            .arg = this,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "bat_mon_tmr",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&tmr_args, &sample_timer_) == ESP_OK) {
+            esp_timer_start_periodic(sample_timer_, 1000000ULL);
+        }
     }
 
     ~LCDWikiBatteryMonitor() {
+        if (sample_timer_) {
+            esp_timer_stop(sample_timer_);
+            esp_timer_delete(sample_timer_);
+            sample_timer_ = nullptr;
+        }
         SaveStateNow();
         if (cali_handle_) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
@@ -386,6 +411,14 @@ public:
         if (adc_handle_) {
             adc_oneshot_del_unit(adc_handle_);
         }
+    }
+
+    static bool IsUsbHostConnected() {
+#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
+        return usb_serial_jtag_is_connected();
+#else
+        return false;
+#endif
     }
 
     // Layer 1: Hardware Oversampling (32 samples) + ADC Factory Calibration + Divider + User
@@ -456,12 +489,134 @@ public:
     }
 
     void Update(bool force = false) {
+        if (force) {
+            SampleTick(true);
+        }
+        PersistStateIfNeeded();
+    }
+
+    void SaveStateNow() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (displayed_percentage_ >= 0) {
+            Settings b_set("battery", true);
+            b_set.SetInt("last_soc", displayed_percentage_);
+            b_set.SetInt("last_mv", (int)std::lround(slow_voltage_mv_));
+            last_saved_soc_ = displayed_percentage_;
+            ESP_LOGI("LCDWikiBattery", "Saved battery state to NVS: %d%% (%dmV)",
+                     displayed_percentage_, (int)std::lround(slow_voltage_mv_));
+        }
+    }
+
+    bool IsCharging() {
+        PersistStateIfNeeded();
+        std::lock_guard<std::mutex> lock(mutex_);
+        return is_charging_;
+    }
+
+    bool IsDischarging() { return !IsCharging(); }
+
+    int GetBatteryLevel() {
+        PersistStateIfNeeded();
+        std::lock_guard<std::mutex> lock(mutex_);
+        return std::clamp(displayed_percentage_, 0, 100);
+    }
+
+    int GetVoltageMv() const { return last_voltage_mv_.load(); }
+
+    int GetRawAdc() const {
+        if (!adc_handle_)
+            return 0;
+        int raw = 0;
+        adc_oneshot_read(adc_handle_, adc_channel_, &raw);
+        return raw;
+    }
+
+    void SetCalibrationFactor(float factor) {
+        if (factor >= 0.5f && factor <= 2.0f) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            cali_factor_ = factor;
+            Settings b_set("battery", true);
+            b_set.SetInt("cali_x1000", (int)(factor * 1000.0f + 0.5f));
+            ESP_LOGI("LCDWikiBattery", "Calibration factor updated: %.4f", factor);
+        }
+    }
+
+    float GetCalibrationFactor() const { return cali_factor_; }
+
+private:
+    static constexpr int kStepBufSize = 10;   // 10s @ 1Hz sliding buffer for step detection
+    static constexpr int kTrendBufSize = 15;  // 30s @ 0.5Hz sliding buffer for trend analysis
+
+    void ResetDetectorsLocked(float seed_mv) {
+        step_buf_[0] = seed_mv;
+        step_idx_ = 1;
+        step_count_ = 1;
+        trend_count_ = 0;
+        trend_idx_ = 0;
+        trend_tick_div_ = 0;
+        charge_confirm_ticks_ = 0;
+        discharge_confirm_ticks_ = 0;
+        high_v_ticks_ = 0;
+    }
+
+    void PushStepSampleLocked(float mv) {
+        step_buf_[step_idx_] = mv;
+        step_idx_ = (step_idx_ + 1) % kStepBufSize;
+        if (step_count_ < kStepBufSize) {
+            step_count_++;
+        }
+    }
+
+    // Offset 0 = newest sample, offset 1 = 1s ago, etc.
+    float GetStepSampleLocked(int age_back) const {
+        int idx = (step_idx_ - 1 - age_back + kStepBufSize * 2) % kStepBufSize;
+        return step_buf_[idx];
+    }
+
+    void PushTrendSampleLocked(float mv) {
+        trend_buf_[trend_idx_] = mv;
+        trend_idx_ = (trend_idx_ + 1) % kTrendBufSize;
+        if (trend_count_ < kTrendBufSize) {
+            trend_count_++;
+        }
+    }
+
+    // index 0 = oldest sample in trend buffer, index (trend_count_-1) = newest
+    float GetTrendSampleOldestLocked(int offset_from_oldest) const {
+        int oldest_idx = (trend_idx_ - trend_count_ + kTrendBufSize) % kTrendBufSize;
+        int idx = (oldest_idx + offset_from_oldest) % kTrendBufSize;
+        return trend_buf_[idx];
+    }
+
+    void PersistStateIfNeeded() {
+        int soc_to_save = -1;
+        int mv_to_save = 0;
+        uint32_t now = esp_timer_get_time() / 1000;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (displayed_percentage_ >= 0 && displayed_percentage_ != last_saved_soc_) {
+                if (last_nvs_save_ms_ == 0 || (now - last_nvs_save_ms_ >= 60000)) {
+                    last_nvs_save_ms_ = now;
+                    last_saved_soc_ = displayed_percentage_;
+                    soc_to_save = displayed_percentage_;
+                    mv_to_save = (int)std::lround(slow_voltage_mv_);
+                }
+            }
+        }
+        if (soc_to_save >= 0) {
+            Settings b_set("battery", true);
+            b_set.SetInt("last_soc", soc_to_save);
+            b_set.SetInt("last_mv", mv_to_save);
+        }
+    }
+
+    void SampleTick(bool force) {
         if (!adc_handle_)
             return;
         std::lock_guard<std::mutex> lock(mutex_);
 
         uint32_t now = esp_timer_get_time() / 1000;
-        if (!force && last_update_ms_ > 0 && (now - last_update_ms_) < 100) {
+        if (!force && last_update_ms_ > 0 && (now - last_update_ms_) < 400) {
             return;
         }
         last_update_ms_ = now;
@@ -471,18 +626,24 @@ public:
         if (raw_vbat_mv <= 0.0f)
             return;
 
+        // Tunggu >=120ms setelah boot agar tick hook SOF USB Serial/JTAG sudah akurat
+        bool usb_host = (now >= 120) && IsUsbHostConnected();
+
         // Inisialisasi awal saat boot
         if (!initial_detected_) {
             initial_detected_ = true;
             fast_voltage_mv_ = raw_vbat_mv;
             slow_voltage_mv_ = raw_vbat_mv;
-            baseline_voltage_mv_ = raw_vbat_mv;
-            last_voltage_mv_ = (int)slow_voltage_mv_;
+            prev_raw_mv_ = raw_vbat_mv;
+            last_voltage_mv_ = (int)std::lround(slow_voltage_mv_);
 
-            // Di atas 4220mV saat boot biasanya ada charger aktif yang menaikkan rel
-            is_charging_ = (raw_vbat_mv >= 4220.0f);
+            usb_was_connected_ = usb_host;
+            // Saat boot: USB Host (PC) langsung charging; atau tegangan >= 4165mV (TP4054 aktif /
+            // no-battery float)
+            is_charging_ = usb_host || (raw_vbat_mv >= 4165.0f);
+            ResetDetectorsLocked(raw_vbat_mv);
 
-            int comp_v = GetCompensatedVoltageMv((int)slow_voltage_mv_, is_charging_);
+            int comp_v = GetCompensatedVoltageMv((int)std::lround(slow_voltage_mv_), is_charging_);
             int init_pct = CalculateLiIonPercentage(comp_v);
 
             // Anti-sag boot: Jika tersimpan di NVS dan selisih wajar, pertahankan level tersimpan
@@ -500,54 +661,288 @@ public:
                 displayed_percentage_ = init_pct;
             }
 
-            last_jump_check_ms_ = now;
             last_percent_step_ms_ = now;
-            ESP_LOGI("LCDWikiBattery", "Initial battery state: Vbat=%dmV, %s, SoC=%d%%",
-                     (int)slow_voltage_mv_, is_charging_ ? "Charging" : "Discharging",
-                     displayed_percentage_);
+            ESP_LOGI("LCDWikiBattery", "Initial battery state: Vbat=%dmV, %s (usb=%d), SoC=%d%%",
+                     (int)std::lround(slow_voltage_mv_), is_charging_ ? "Charging" : "Discharging",
+                     usb_host ? 1 : 0, displayed_percentage_);
             return;
         }
 
-        // Layer 2: Dual EMA Filter
-        // Fast filter (alpha=0.40): Responsif untuk mendeteksi step jump colok/cabut charger
-        fast_voltage_mv_ = (0.40f * raw_vbat_mv) + (0.60f * fast_voltage_mv_);
-        // Slow filter (alpha=0.08): Sangat halus & stabil untuk tampilan UI
-        slow_voltage_mv_ = (0.08f * raw_vbat_mv) + (0.92f * slow_voltage_mv_);
-        last_voltage_mv_ = (int)slow_voltage_mv_;
+        // Layer 2: Dual EMA Filter (deterministic 1 Hz)
+        fast_voltage_mv_ = (0.50f * raw_vbat_mv) + (0.50f * fast_voltage_mv_);
+        slow_voltage_mv_ = (0.15f * raw_vbat_mv) + (0.85f * slow_voltage_mv_);
 
-        // Layer 4B: Deteksi Lonjakan Colok / Cabut Charger (setiap 1.5 detik)
-        if (now - last_jump_check_ms_ >= 1500) {
-            last_jump_check_ms_ = now;
-            float delta_v = fast_voltage_mv_ - baseline_voltage_mv_;
+        PushStepSampleLocked(raw_vbat_mv);
 
-            if (!is_charging_) {
-                // Lonjakan >= 35mV dalam 1.5s atau tegangan mendekati jenuh charger (>= 4180mV) ->
-                // Charger Dicolok!
-                if (delta_v >= 35.0f || slow_voltage_mv_ >= 4180.0f) {
-                    is_charging_ = true;
-                    last_percent_step_ms_ = now;
-                    ESP_LOGI("LCDWikiBattery", "⚡ Charger connected! DeltaV=+%.1fmV, Vbat=%dmV",
-                             delta_v, (int)slow_voltage_mv_);
-                }
-            } else {
-                // Penurunan drastis <= -30mV dalam 1.5s atau tegangan drop -> Charger Dicabut!
-                if (delta_v <= -30.0f || slow_voltage_mv_ < 3400.0f) {
-                    is_charging_ = false;
-                    last_percent_step_ms_ = now;
-                    ESP_LOGI("LCDWikiBattery", "🔋 Charger disconnected! DeltaV=%.1fmV, Vbat=%dmV",
-                             delta_v, (int)slow_voltage_mv_);
-                }
+        // Hitung rata-rata 2 detik terbaru vs baseline 4..7 detik lalu (tidak terpotong saat plug)
+        float recent_avg = (step_count_ >= 2)
+                               ? (GetStepSampleLocked(0) + GetStepSampleLocked(1)) * 0.5f
+                               : raw_vbat_mv;
+        float older_avg = recent_avg;
+        bool has_older_ref = (step_count_ >= 4);
+        if (has_older_ref) {
+            int older_start = (step_count_ >= 6) ? 4 : 2;
+            int older_end = std::min(step_count_ - 1, older_start + 3);
+            float sum = 0.0f;
+            int cnt = 0;
+            for (int a = older_start; a <= older_end; a++) {
+                sum += GetStepSampleLocked(a);
+                cnt++;
             }
-            baseline_voltage_mv_ = fast_voltage_mv_;
+            if (cnt > 0) {
+                older_avg = sum / (float)cnt;
+            }
         }
 
+        // Layer 3: Hybrid Charging State Machine (USB Host SOF + Switch-ON Probe + Step + Trend)
+        if (usb_host) {
+            // Prioritas 1: Terhubung ke USB Host (PC/Laptop) -> VBUS 5V 100% hadir
+            if (!is_charging_) {
+                is_charging_ = true;
+                last_percent_step_ms_ = now;
+                ResetDetectorsLocked(raw_vbat_mv);
+                ESP_LOGI("LCDWikiBattery", "⚡ Charger connected (USB Host)! Vbat=%dmV",
+                         (int)std::lround(raw_vbat_mv));
+            }
+            usb_was_connected_ = true;
+            switch_probe_active_ = false;
+
+            // Jika saklar baterai baru di-ON-kan saat tercolok PC (drop dari float >=4140mV ke
+            // tegangan baterai asli), resync SoC agar tidak mentok di 100%
+            if (prev_raw_mv_ >= 4140.0f && raw_vbat_mv <= prev_raw_mv_ - 90.0f &&
+                raw_vbat_mv < 4100.0f) {
+                slow_voltage_mv_ = raw_vbat_mv;
+                fast_voltage_mv_ = raw_vbat_mv;
+                ResetDetectorsLocked(raw_vbat_mv);
+                need_soc_resync_ticks_ = 2;
+                ESP_LOGI("LCDWikiBattery",
+                         "🔋 Battery switch ON detected on USB Host (%.0f -> %.0fmV), resyncing SoC",
+                         prev_raw_mv_, raw_vbat_mv);
+            } else if (need_soc_resync_ticks_ > 0) {
+                need_soc_resync_ticks_--;
+                if (need_soc_resync_ticks_ == 0) {
+                    slow_voltage_mv_ = recent_avg;
+                    int comp_v = GetCompensatedVoltageMv((int)std::lround(recent_avg), true);
+                    displayed_percentage_ = CalculateLiIonPercentage(comp_v);
+                    last_percent_step_ms_ = now;
+                    ESP_LOGI("LCDWikiBattery", "SoC resynced on USB Host: Vbat=%dmV -> %d%%",
+                             (int)std::lround(recent_avg), displayed_percentage_);
+                }
+            }
+        } else if (usb_was_connected_) {
+            // Baru dicabut dari USB Host -> langsung Discharging (kecuali masih di float >=4165mV)
+            usb_was_connected_ = false;
+            switch_probe_active_ = false;
+            need_soc_resync_ticks_ = 0;
+            if (is_charging_ && raw_vbat_mv < 4165.0f) {
+                is_charging_ = false;
+                last_percent_step_ms_ = now;
+                ResetDetectorsLocked(raw_vbat_mv);
+                ESP_LOGI("LCDWikiBattery", "🔋 Charger disconnected (USB Host unplugged)! Vbat=%dmV",
+                         (int)std::lround(raw_vbat_mv));
+            }
+        } else {
+            // Adaptor dinding / Powerbank / Baterai (tanpa SOF USB)
+            if (recent_avg >= 4165.0f) {
+                high_v_ticks_++;
+            } else {
+                high_v_ticks_ = 0;
+            }
+
+            if (is_charging_ && switch_probe_active_) {
+                // Sedang memverifikasi drop dari tegangan float (>=4140mV):
+                // Saklar baterai baru di-ON-kan (tegangan akan stabil/naik dicas TP4054)
+                // vs Kabel USB benar-benar dicabut (tegangan terus turun dibebani ESP32+LCD)
+                switch_probe_ticks_++;
+                if (switch_probe_ticks_ == 2) {
+                    probe_anchor_mv_ = recent_avg;
+                } else if (switch_probe_ticks_ >= 3) {
+                    if (recent_avg >= probe_anchor_mv_ + 6.0f) {
+                        switch_probe_active_ = false;
+                        slow_voltage_mv_ = recent_avg;
+                        int comp_v = GetCompensatedVoltageMv((int)std::lround(recent_avg), true);
+                        displayed_percentage_ = CalculateLiIonPercentage(comp_v);
+                        last_percent_step_ms_ = now;
+                        ResetDetectorsLocked(recent_avg);
+                        ESP_LOGI("LCDWikiBattery",
+                                 "⚡ Switch-ON confirmed while charging (rising +%.1fmV, Vbat=%dmV, "
+                                 "SoC=%d%%)",
+                                 recent_avg - probe_anchor_mv_, (int)std::lround(recent_avg),
+                                 displayed_percentage_);
+                    } else if (recent_avg <= probe_anchor_mv_ - 12.0f) {
+                        switch_probe_active_ = false;
+                        is_charging_ = false;
+                        last_percent_step_ms_ = now;
+                        ResetDetectorsLocked(recent_avg);
+                        ESP_LOGI("LCDWikiBattery",
+                                 "🔋 Charger disconnected (post-drop sag %.1fmV, Vbat=%dmV)",
+                                 recent_avg - probe_anchor_mv_, (int)std::lround(recent_avg));
+                    } else if (switch_probe_ticks_ >= 8) {
+                        switch_probe_active_ = false;
+                        bool steady_on_charger =
+                            (recent_avg >= 4165.0f) ||
+                            ((recent_avg >= probe_anchor_mv_ - 2.5f) &&
+                             ((probe_pre_drop_mv_ - probe_anchor_mv_) >= 100.0f ||
+                              probe_anchor_mv_ >= 4100.0f));
+                        if (steady_on_charger) {
+                            slow_voltage_mv_ = recent_avg;
+                            int comp_v =
+                                GetCompensatedVoltageMv((int)std::lround(recent_avg), true);
+                            displayed_percentage_ = CalculateLiIonPercentage(comp_v);
+                            last_percent_step_ms_ = now;
+                            ResetDetectorsLocked(recent_avg);
+                            ESP_LOGI("LCDWikiBattery",
+                                     "⚡ Switch-ON confirmed while charging (steady Vbat=%dmV, "
+                                     "SoC=%d%%)",
+                                     (int)std::lround(recent_avg), displayed_percentage_);
+                        } else {
+                            is_charging_ = false;
+                            last_percent_step_ms_ = now;
+                            ResetDetectorsLocked(recent_avg);
+                            ESP_LOGI("LCDWikiBattery",
+                                     "🔋 Charger disconnected after probe (Vbat=%dmV)",
+                                     (int)std::lround(recent_avg));
+                        }
+                    }
+                }
+            } else {
+                if (!is_charging_) {
+                    // 1. High-voltage anchor (TP4054 aktif / float)
+                    if (high_v_ticks_ >= 2) {
+                        is_charging_ = true;
+                        last_percent_step_ms_ = now;
+                        ResetDetectorsLocked(recent_avg);
+                        ESP_LOGI("LCDWikiBattery",
+                                 "⚡ Charger connected (High-V anchor %dmV)!",
+                                 (int)std::lround(recent_avg));
+                    } else if (has_older_ref) {
+                        // 2. Step-UP detector (colok adaptor / powerbank)
+                        float step_delta = recent_avg - older_avg;
+                        if (step_delta >= 45.0f) {
+                            charge_confirm_ticks_++;
+                            if (charge_confirm_ticks_ >= 2) {
+                                is_charging_ = true;
+                                last_percent_step_ms_ = now;
+                                ResetDetectorsLocked(recent_avg);
+                                ESP_LOGI("LCDWikiBattery",
+                                         "⚡ Charger connected (Step-UP +%.1fmV, Vbat=%dmV)!",
+                                         step_delta, (int)std::lround(recent_avg));
+                            }
+                        } else {
+                            charge_confirm_ticks_ = 0;
+                        }
+                    }
+                } else {
+                    // Sedang charging (adaptor/powerbank): cek apakah drop dari float (saklar ON)
+                    // atau drop normal (cabut charger)
+                    bool drop_from_float =
+                        (prev_raw_mv_ >= 4140.0f && raw_vbat_mv <= prev_raw_mv_ - 80.0f) ||
+                        (has_older_ref && older_avg >= 4140.0f &&
+                         (recent_avg - older_avg) <= -65.0f);
+
+                    if (drop_from_float) {
+                        switch_probe_active_ = true;
+                        switch_probe_ticks_ = 0;
+                        probe_pre_drop_mv_ =
+                            std::max(prev_raw_mv_, has_older_ref ? older_avg : prev_raw_mv_);
+                        probe_anchor_mv_ = raw_vbat_mv;
+                        slow_voltage_mv_ = raw_vbat_mv;
+                        fast_voltage_mv_ = raw_vbat_mv;
+                        ResetDetectorsLocked(raw_vbat_mv);
+                        ESP_LOGI("LCDWikiBattery",
+                                 "Drop from float detected (%.0f -> %.0fmV), probing switch-ON vs "
+                                 "unplug...",
+                                 probe_pre_drop_mv_, raw_vbat_mv);
+                    } else if (has_older_ref) {
+                        float step_delta = recent_avg - older_avg;
+                        if (step_delta <= -50.0f) {
+                            discharge_confirm_ticks_++;
+                            if (discharge_confirm_ticks_ >= 2) {
+                                is_charging_ = false;
+                                last_percent_step_ms_ = now;
+                                ResetDetectorsLocked(recent_avg);
+                                ESP_LOGI("LCDWikiBattery",
+                                         "🔋 Charger disconnected (Step-DOWN %.1fmV, Vbat=%dmV)",
+                                         step_delta, (int)std::lround(recent_avg));
+                            }
+                        } else {
+                            discharge_confirm_ticks_ = 0;
+                        }
+                    }
+                }
+
+                // 3. Windowed Trend Detector (setiap 2 detik, rentang hingga 30 detik)
+                // Menangkap adaptor yang sudah tercolok sejak boot atau baterai dengan ESR rendah
+                if (!switch_probe_active_) {
+                    trend_tick_div_++;
+                    if (trend_tick_div_ >= 2) {
+                        trend_tick_div_ = 0;
+                        PushTrendSampleLocked(recent_avg);
+
+                        if (trend_count_ >= 8) {
+                            float old3 = (GetTrendSampleOldestLocked(0) +
+                                          GetTrendSampleOldestLocked(1) +
+                                          GetTrendSampleOldestLocked(2)) /
+                                         3.0f;
+                            float new3 = (GetTrendSampleOldestLocked(trend_count_ - 3) +
+                                          GetTrendSampleOldestLocked(trend_count_ - 2) +
+                                          GetTrendSampleOldestLocked(trend_count_ - 1)) /
+                                         3.0f;
+                            float net_trend = new3 - old3;
+
+                            int inc_cnt = 0;
+                            int dec_cnt = 0;
+                            for (int i = 1; i < trend_count_; i++) {
+                                float d = GetTrendSampleOldestLocked(i) -
+                                          GetTrendSampleOldestLocked(i - 1);
+                                if (d >= 2.0f)
+                                    inc_cnt++;
+                                else if (d <= -2.0f)
+                                    dec_cnt++;
+                            }
+
+                            if (!is_charging_) {
+                                if (net_trend >= 14.0f && inc_cnt >= 4 && dec_cnt <= 2 &&
+                                    recent_avg >= 3450.0f) {
+                                    is_charging_ = true;
+                                    last_percent_step_ms_ = now;
+                                    ResetDetectorsLocked(recent_avg);
+                                    ESP_LOGI("LCDWikiBattery",
+                                             "⚡ Charger connected (Rising Trend +%.1fmV, inc=%d, "
+                                             "dec=%d, Vbat=%dmV)",
+                                             net_trend, inc_cnt, dec_cnt,
+                                             (int)std::lround(recent_avg));
+                                }
+                            } else {
+                                if ((recent_avg < 4120.0f && net_trend <= -22.0f && dec_cnt >= 5 &&
+                                     inc_cnt <= 1) ||
+                                    (recent_avg < 3400.0f && net_trend <= 0.0f)) {
+                                    is_charging_ = false;
+                                    last_percent_step_ms_ = now;
+                                    ResetDetectorsLocked(recent_avg);
+                                    ESP_LOGI("LCDWikiBattery",
+                                             "🔋 Charger disconnected (Falling Trend %.1fmV, "
+                                             "inc=%d, dec=%d, Vbat=%dmV)",
+                                             net_trend, inc_cnt, dec_cnt,
+                                             (int)std::lround(recent_avg));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        prev_raw_mv_ = raw_vbat_mv;
+        last_voltage_mv_ = (int)std::lround(slow_voltage_mv_);
+
         // Layer 4C: Slew-Rate Limiter (Anti-Lonjakan Persentase)
-        int comp_v = GetCompensatedVoltageMv((int)slow_voltage_mv_, is_charging_);
+        int comp_v = GetCompensatedVoltageMv((int)std::lround(slow_voltage_mv_), is_charging_);
         int target_perc = CalculateLiIonPercentage(comp_v);
 
         if (is_charging_) {
-            // SAAT DICAS: Persentase TIDAK BOLEH turun, dan hanya boleh naik maksimal +1% tiap 15
-            // detik
+            // SAAT DICAS: Persentase TIDAK BOLEH turun (kecuali saat resync saklar ON),
+            // dan hanya boleh naik maksimal +1% tiap 15 detik
             if (target_perc > displayed_percentage_) {
                 if (now - last_percent_step_ms_ >= 15000) {
                     displayed_percentage_++;
@@ -556,8 +951,7 @@ public:
             }
         } else {
             // SAAT PAKAI BATERAI: Persentase TIDAK BOLEH naik sendiri.
-            // Turun maksimal 1% tiap 10 detik untuk meredam voltage sag saat Wi-Fi tx atau audio
-            // keras
+            // Turun maksimal 1% tiap 10 detik untuk meredam voltage sag saat Wi-Fi tx / audio keras
             if (target_perc < displayed_percentage_) {
                 if (now - last_percent_step_ms_ >= 10000) {
                     displayed_percentage_--;
@@ -572,83 +966,47 @@ public:
             }
         }
         displayed_percentage_ = std::clamp(displayed_percentage_, 0, 100);
-
-        // NVS Persistence (simpan setiap 60s jika persentase berubah)
-        if (displayed_percentage_ >= 0 && displayed_percentage_ != last_saved_soc_) {
-            if (last_nvs_save_ms_ == 0 || (now - last_nvs_save_ms_ >= 60000)) {
-                last_nvs_save_ms_ = now;
-                last_saved_soc_ = displayed_percentage_;
-                Settings b_set("battery", true);
-                b_set.SetInt("last_soc", displayed_percentage_);
-                b_set.SetInt("last_mv", (int)slow_voltage_mv_);
-            }
-        }
     }
 
-    void SaveStateNow() {
-        if (displayed_percentage_ >= 0) {
-            Settings b_set("battery", true);
-            b_set.SetInt("last_soc", displayed_percentage_);
-            b_set.SetInt("last_mv", (int)slow_voltage_mv_);
-            last_saved_soc_ = displayed_percentage_;
-            ESP_LOGI("LCDWikiBattery", "Saved battery state to NVS: %d%% (%dmV)",
-                     displayed_percentage_, (int)slow_voltage_mv_);
-        }
-    }
-
-    bool IsCharging() {
-        Update();
-        return is_charging_;
-    }
-
-    bool IsDischarging() { return !IsCharging(); }
-
-    int GetBatteryLevel() {
-        Update();
-        return std::clamp(displayed_percentage_, 0, 100);
-    }
-
-    int GetVoltageMv() const { return last_voltage_mv_; }
-
-    int GetRawAdc() const {
-        if (!adc_handle_)
-            return 0;
-        int raw = 0;
-        adc_oneshot_read(adc_handle_, adc_channel_, &raw);
-        return raw;
-    }
-
-    void SetCalibrationFactor(float factor) {
-        if (factor >= 0.5f && factor <= 2.0f) {
-            cali_factor_ = factor;
-            Settings b_set("battery", true);
-            b_set.SetInt("cali_x1000", (int)(factor * 1000.0f + 0.5f));
-            ESP_LOGI("LCDWikiBattery", "Calibration factor updated: %.4f", factor);
-        }
-    }
-
-    float GetCalibrationFactor() const { return cali_factor_; }
-
-private:
     adc_unit_t adc_unit_;
     adc_channel_t adc_channel_;
     float divider_ratio_;
     float cali_factor_ = 1.0f;
     adc_oneshot_unit_handle_t adc_handle_ = nullptr;
     adc_cali_handle_t cali_handle_ = nullptr;
+    esp_timer_handle_t sample_timer_ = nullptr;
     bool calibrated_ = false;
 
     float fast_voltage_mv_ = 0.0f;
     float slow_voltage_mv_ = 0.0f;
-    float baseline_voltage_mv_ = 0.0f;
-    int last_voltage_mv_ = 0;
+    float prev_raw_mv_ = 0.0f;
+    std::atomic<int> last_voltage_mv_{0};
+
+    float step_buf_[kStepBufSize] = {0.0f};
+    int step_idx_ = 0;
+    int step_count_ = 0;
+
+    float trend_buf_[kTrendBufSize] = {0.0f};
+    int trend_idx_ = 0;
+    int trend_count_ = 0;
+    int trend_tick_div_ = 0;
+
+    int charge_confirm_ticks_ = 0;
+    int discharge_confirm_ticks_ = 0;
+    int high_v_ticks_ = 0;
+    bool usb_was_connected_ = false;
+    int need_soc_resync_ticks_ = 0;
+
+    bool switch_probe_active_ = false;
+    int switch_probe_ticks_ = 0;
+    float probe_pre_drop_mv_ = 0.0f;
+    float probe_anchor_mv_ = 0.0f;
 
     int displayed_percentage_ = -1;
     bool is_charging_ = false;
     bool initial_detected_ = false;
 
     uint32_t last_update_ms_ = 0;
-    uint32_t last_jump_check_ms_ = 0;
     uint32_t last_percent_step_ms_ = 0;
     uint32_t last_nvs_save_ms_ = 0;
     int last_saved_soc_ = -1;
@@ -718,6 +1076,9 @@ public:
     }
 
     void CheckChargingLedUpdate() {
+        if (esp_timer_get_time() < notif_led_until_us_) {
+            return;
+        }
         auto& app = Application::GetInstance();
         auto device_state = app.GetDeviceState();
         if (device_state == kDeviceStateIdle || device_state == kDeviceStateStarting) {
@@ -743,6 +1104,7 @@ public:
         }
         int bri = s.GetInt("led_bri", 75);
         int cidx = s.GetInt("led_color", 0);
+        notif_led_until_us_ = esp_timer_get_time() + 5000000LL;  // Lindungi kedipan notif 5 detik saat charging
         current_visual_ = kVisualNone;
         Blink(ScaleColor(GetPresetColor(cidx), bri), 250);
     }
@@ -752,6 +1114,7 @@ private:
     enum ChargingVisualState { kVisualNone, kVisualCharging, kVisualFull, kVisualStandby };
     ChargingVisualState current_visual_ = kVisualNone;
     bool use_blue_for_full_ = false;
+    int64_t notif_led_until_us_ = 0;
 
     static StripColor GetPresetColor(int idx) {
         switch (idx) {
@@ -2523,23 +2886,20 @@ private:
         chronchi_mode_ = false;
         vTaskDelay(pdMS_TO_TICKS(100));
 
-        // Initialize Chronchi BLE first while internal SRAM is unfragmented
-        // (Bluedroid uses SPIRAM-first; Wi-Fi/LWIP and AudioService follow).
-        ESP_LOGI(TAG, "Pre-BLE internal free RAM: %u bytes",
+        // Restore Wi-Fi initialization before BLE (matching commit 188e1d60) so
+        // Wi-Fi/LWIP receives clean, unfragmented internal SRAM first.
+        ESP_LOGI(TAG, "Pre-Net internal free RAM: %u bytes",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+        StartNetwork();
+        YouTubeAudioPoller::GetInstance().Start();
+        ESP_LOGI(TAG, "Post-Net internal free RAM: %u bytes",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+
         InitializeBle();
         if (ble_suspended_for_audio_.load()) {
             ResumeBleAfterStreaming();
         }
         ESP_LOGI(TAG, "Post-BLE internal free RAM: %u bytes",
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-
-        if (esp_netif_get_handle_from_ifkey("WIFI_STA_DEF") != nullptr) {
-            esp_wifi_start();
-        }
-        StartNetwork();
-        YouTubeAudioPoller::GetInstance().Start();
-        ESP_LOGI(TAG, "Post-Net internal free RAM: %u bytes",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
         xTaskCreate(
@@ -2943,8 +3303,15 @@ private:
         nova_mode_ = false;
         vTaskDelay(pdMS_TO_TICKS(100));
 
-        // Chronchi Smartwatch uses BLE only; stop Wi-Fi radio to eliminate 2.4 GHz coexistence
-        // overhead and save RAM/battery.
+        // Chronchi Smartwatch uses BLE only; stop Wi-Fi cleanly via WifiManager
+        // so returning to Nova OS properly restarts the station state machine.
+        auto& wifi_mgr = WifiManager::GetInstance();
+        if (wifi_mgr.IsInitialized()) {
+            if (wifi_mgr.IsConfigMode()) {
+                wifi_mgr.StopConfigAp();
+            }
+            wifi_mgr.StopStation();
+        }
         if (esp_netif_get_handle_from_ifkey("WIFI_STA_DEF") != nullptr) {
             esp_wifi_disconnect();
             esp_wifi_stop();

@@ -28,7 +28,7 @@ lv_color_t EqDbColor(int val) {
 
 void NovaDisplay::BuildAudio() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "AUDIO & SUARA");
+    MakeHeader(root, "Audio & Suara");
 
     int vol = callbacks_.get_volume ? callbacks_.get_volume() : 75;
     if (vol < 0)
@@ -208,7 +208,7 @@ void NovaDisplay::BuildAudio() {
     auto build_haptic_section = [&](lv_obj_t* hp_parent, int sx, int sy, int sw) {
         MakeLabel(hp_parent, "SUARA HAPTIK SENTUH", sx + 2, sy, 130, 16, FONT_10, C_MUTED);
         char h_badge[32];
-        snprintf(h_badge, sizeof(h_badge), "%s · %d%%", kHapticStyleNames[cur_haptic_style], cur_haptic_vol);
+        snprintf(h_badge, sizeof(h_badge), "%s | %d%%", kHapticStyleNames[cur_haptic_style], cur_haptic_vol);
         audio_haptic_badge_lbl_ =
             MakeLabel(hp_parent, h_badge, sx + sw - 122, sy, 120, 16, FONT_10, C_MINT, LV_TEXT_ALIGN_RIGHT);
 
@@ -256,7 +256,7 @@ void NovaDisplay::BuildAudio() {
                 int st = self->callbacks_.get_haptic_style ? self->callbacks_.get_haptic_style() : 0;
                 if (st < 0 || st >= kHapticStyleCount) st = 0;
                 char hb[32];
-                snprintf(hb, sizeof(hb), "%s · %d%%", kHapticStyleNames[st], val);
+                snprintf(hb, sizeof(hb), "%s | %d%%", kHapticStyleNames[st], val);
                 lv_label_set_text(self->audio_haptic_badge_lbl_, hb);
             }
             if (self->callbacks_.set_haptic_level) {
@@ -554,7 +554,7 @@ void NovaDisplay::BuildAudio() {
         StyleButton(prev_btn, C_PANEL_2, C_CYAN, 8);
         lv_obj_t* p_lbl = lv_label_create(prev_btn);
         char p_str[64];
-        snprintf(p_str, sizeof(p_str), "▶ PREVIEW SUARA: %s", kSoundNames[cur_snd_idx % 6]);
+        snprintf(p_str, sizeof(p_str), "Coba Suara: %s", kSoundNames[cur_snd_idx % 6]);
         lv_label_set_text(p_lbl, p_str);
         lv_obj_set_style_text_font(p_lbl, FONT_10, 0);
         lv_obj_set_style_text_color(p_lbl, C_CYAN, 0);
@@ -825,7 +825,7 @@ void NovaDisplay::BuildAudio() {
         StyleButton(prev_btn, C_PANEL_2, C_CYAN, 8);
         lv_obj_t* p_lbl = lv_label_create(prev_btn);
         char p_str[64];
-        snprintf(p_str, sizeof(p_str), "▶ PREVIEW: %s", kSoundNames[cur_snd_idx % 6]);
+        snprintf(p_str, sizeof(p_str), "Coba: %s", kSoundNames[cur_snd_idx % 6]);
         lv_label_set_text(p_lbl, p_str);
         lv_obj_set_style_text_font(p_lbl, FONT_12, 0);
         lv_obj_set_style_text_color(p_lbl, C_CYAN, 0);
@@ -855,7 +855,7 @@ void NovaDisplay::BuildAudio() {
 
 void NovaDisplay::BuildFiles() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "FILE HUB & STORAGE");
+    MakeHeader(root, "Berkas & Memori");
 
     SdCardStatus sd;
     bool has_sd = false;
@@ -1367,7 +1367,7 @@ void NovaDisplay::BuildFiles() {
 
                     char folder_title[64];
                     snprintf(folder_title, sizeof(folder_title),
-                             "📁 music/ (Folder Musik - %u Lagu)", (unsigned)music_files.size());
+                             "music/ (%u Lagu)", (unsigned)music_files.size());
                     lv_obj_t* f_lbl =
                         MakeLabel(music_folder_row, folder_title, 28, 7, 172, 16, FONT_10, C_MINT);
                     lv_label_set_long_mode(f_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -1521,7 +1521,7 @@ void NovaDisplay::BuildFiles() {
 
 void NovaDisplay::BuildBattery() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "BATERAI & DAYA");
+    MakeHeader(root, "Baterai & Daya");
 
     int level = 100, mv = 0, raw = 0;
     bool chg = false;
@@ -1601,7 +1601,7 @@ void NovaDisplay::BuildBattery() {
         lv_obj_t* hcard = MakePanel(root, 164, 38, 146, 164, C_PANEL, C_BORDER, 10);
         MakeLabel(hcard, "INFORMASI RANGKAIAN", 8, 8, 130, 14, FONT_10, C_CYAN);
 
-        lv_obj_t* l1 = MakeLabel(hcard, "Sensor: GPIO 9 (ADC Divider 1:1) • Monitoring Real-Time",
+        lv_obj_t* l1 = MakeLabel(hcard, "Sensor: GPIO 9 (ADC Divider 1:1) | Monitoring Real-Time",
                                  8, 28, 130, 16, FONT_10, C_TEXT);
         lv_label_set_long_mode(l1, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
@@ -1699,7 +1699,7 @@ void NovaDisplay::BuildBattery() {
         MakeLabel(icard, "INFORMASI RANGKAIAN & DAYA", 8, 5, 200, 14, FONT_10, C_CYAN);
 
         lv_obj_t* cl1 =
-            MakeLabel(icard, "Sensor: GPIO 9 (ADC Divider R40/R41 1:1) • Monitoring Real-Time", 8,
+            MakeLabel(icard, "Sensor: GPIO 9 (ADC Divider R40/R41 1:1) | Monitoring Real-Time", 8,
                       22, 200, 15, FONT_10, C_TEXT);
         lv_label_set_long_mode(cl1, LV_LABEL_LONG_SCROLL_CIRCULAR);
 

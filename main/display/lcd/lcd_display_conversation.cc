@@ -181,12 +181,12 @@ void LcdDisplay::CreateBottomNav() {
     lv_color_t xz_bg = lv_color_hex(eff.bar_color);
     lv_color_t xz_border = lv_color_hex(eff.border_color);
     lv_color_t xz_accent = lv_color_hex(eff.accent_color);
-    lv_color_t xz_muted = (eff.mode == UI_THEME_MODE_EPAPER || eff.mode == UI_THEME_MODE_NEOBRUTALISM)
+    lv_color_t xz_muted = (IsEpaperThemeMode(eff.mode) || eff.mode == UI_THEME_MODE_NEOBRUTALISM)
                               ? lv_color_hex(eff.text_color)
                               : lv_color_hex(eff.muted_color);
     lv_opa_t nav_opa = (eff.mode == UI_THEME_MODE_GLASS) ? LV_OPA_80 : LV_OPA_COVER;
     int nav_bw = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1;
-    int sq_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0 : 3;
+    int sq_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM || eff.mode == UI_THEME_MODE_TERMINAL) ? 0 : 3;
 
     if (xiaozhi_bottom_nav_ != nullptr) {
         // Safe in-place style update: NEVER delete widgets during runtime to avoid watchdog crashes
@@ -210,7 +210,7 @@ void LcdDisplay::CreateBottomNav() {
         if (bottom_nav_home_lbl_) {
             lv_obj_set_style_text_font(bottom_nav_home_lbl_, icon_font, 0);
             lv_obj_set_style_text_color(bottom_nav_home_lbl_,
-                                        (eff.mode == UI_THEME_MODE_EPAPER) ? xz_muted : xz_accent, 0);
+                                        (IsEpaperThemeMode(eff.mode)) ? xz_muted : xz_accent, 0);
         }
         if (bottom_nav_recent_btn_)
             lv_obj_set_style_bg_opa(bottom_nav_recent_btn_, LV_OPA_TRANSP, 0);
@@ -296,7 +296,7 @@ void LcdDisplay::CreateBottomNav() {
     lv_label_set_text(bottom_nav_home_lbl_, MATERIAL_SYMBOLS_HOME);
     lv_obj_set_style_text_font(bottom_nav_home_lbl_, icon_font, 0);
     lv_obj_set_style_text_color(bottom_nav_home_lbl_,
-                                (eff.mode == UI_THEME_MODE_EPAPER) ? xz_muted : xz_accent, 0);
+                                (IsEpaperThemeMode(eff.mode)) ? xz_muted : xz_accent, 0);
     lv_obj_center(bottom_nav_home_lbl_);
     lv_obj_add_event_cb(
         bottom_nav_home_btn_,

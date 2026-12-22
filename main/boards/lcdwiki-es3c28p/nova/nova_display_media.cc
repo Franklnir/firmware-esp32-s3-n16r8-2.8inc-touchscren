@@ -163,6 +163,9 @@ void NovaDisplay::BuildCurrentPage() {
         case PAGE_CHESS:
             BuildChess();
             break;
+        case PAGE_SIMON:
+            BuildSimon();
+            break;
     }
 }
 
@@ -410,7 +413,9 @@ void NovaDisplay::UpdateLiveLabels() {
         if (callbacks_.get_battery)
             callbacks_.get_battery(level, chg, mv, raw);
 
-        lv_color_t bat_clr = chg ? C_MINT : (level <= 20 ? lv_color_hex(0xEF4444) : icon_clr);
+        lv_color_t bat_clr = IsEpaperTheme(ui_theme_mode_)
+                                 ? C_TEXT
+                                 : (chg ? C_MINT : (level <= 20 ? lv_color_hex(0xEF4444) : icon_clr));
 
         if (top_battery_icon_) {
             lv_label_set_text(top_battery_icon_, NovaGetBatterySymbol(level, chg));
@@ -701,22 +706,22 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
                 br_str = callbacks_.get_online_bitrate();
             }
             if (!br_str.empty()) {
-                snprintf(sub_str, sizeof(sub_str), "%s • %s Opus", s_domain.c_str(), br_str.c_str());
+                snprintf(sub_str, sizeof(sub_str), "%s | %s Opus", s_domain.c_str(), br_str.c_str());
             } else {
-                snprintf(sub_str, sizeof(sub_str), "%s • ES8311 DAC", s_domain.c_str());
+                snprintf(sub_str, sizeof(sub_str), "%s | ES8311 DAC", s_domain.c_str());
             }
         } else {
-            snprintf(sub_str, sizeof(sub_str), "Online Stream • ES8311 DAC");
+            snprintf(sub_str, sizeof(sub_str), "Online Stream | ES8311 DAC");
         }
     } else {
         if (file_size >= 1024 * 1024) {
-            snprintf(sub_str, sizeof(sub_str), "SD Card • %.2f MB • WAV",
+            snprintf(sub_str, sizeof(sub_str), "SD Card | %.2f MB | WAV",
                      (double)file_size / (1024.0 * 1024.0));
         } else if (file_size >= 1024) {
-            snprintf(sub_str, sizeof(sub_str), "SD Card • %u KB • WAV",
+            snprintf(sub_str, sizeof(sub_str), "SD Card | %u KB | WAV",
                      (unsigned)(file_size / 1024));
         } else {
-            snprintf(sub_str, sizeof(sub_str), "SD Card • %u B • WAV", (unsigned)file_size);
+            snprintf(sub_str, sizeof(sub_str), "SD Card | %u B | WAV", (unsigned)file_size);
         }
     }
     MakeLabel(card, sub_str, 10, (height_ < 260 ? 31 : 38), card_w - 20, 14, FONT_10,
@@ -778,10 +783,10 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
     }
     char init_state_buf[48];
     if (is_playing && !init_br.empty()) {
-        snprintf(init_state_buf, sizeof(init_state_buf), "● MEMUTAR (ES8311 • %s)", init_br.c_str());
+        snprintf(init_state_buf, sizeof(init_state_buf), "Memutar (ES8311 | %s)", init_br.c_str());
     } else {
         snprintf(init_state_buf, sizeof(init_state_buf), "%s",
-                 is_playing ? "● SEDANG MEMUTAR (ES8311)" : "○ SIAP DIPUTAR");
+                 is_playing ? "Sedang Memutar (ES8311)" : "Siap Diputar");
     }
 
     lv_obj_t* state_lbl =
@@ -838,9 +843,9 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
                 }
                 char state_buf[48];
                 if (!cur_br.empty()) {
-                    snprintf(state_buf, sizeof(state_buf), "● MEMUTAR (ES8311 • %s)", cur_br.c_str());
+                    snprintf(state_buf, sizeof(state_buf), "Memutar (ES8311 | %s)", cur_br.c_str());
                 } else {
-                    snprintf(state_buf, sizeof(state_buf), "● SEDANG MEMUTAR (ES8311)");
+                    snprintf(state_buf, sizeof(state_buf), "Sedang Memutar (ES8311)");
                 }
                 lv_label_set_text(c->state_lbl, state_buf);
                 lv_obj_set_style_text_color(c->state_lbl, C_CYAN, LV_PART_MAIN);
@@ -850,7 +855,7 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
                     lv_obj_set_y(c->bars[i], 22);
                 }
                 lv_obj_set_style_text_color(c->hp_icon, lv_color_hex(0x71717A), LV_PART_MAIN);
-                lv_label_set_text(c->state_lbl, "○ SIAP DIPUTAR");
+                lv_label_set_text(c->state_lbl, "Siap Diputar");
                 lv_obj_set_style_text_color(c->state_lbl, lv_color_hex(0x71717A), LV_PART_MAIN);
             }
         },
@@ -882,11 +887,16 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
 
     int rep_y = (height_ < 260) ? 104 : 134;
     int rep_h = (height_ < 260) ? 24 : 26;
+    auto accent_txt = [](uint8_t m) {
+        return (m == UI_THEME_NEOBRUTALISM || m == UI_THEME_CLEAN_LIGHT || m == UI_THEME_CYBERPUNK)
+                   ? lv_color_white()
+                   : C_BG;
+    };
     MakeButton(
-        card, repeat_active ? "🔁 ULANG: TERUS (LOOP)" : "▶️ PUTAR: 1x (SEKALI)", 8, rep_y,
+        card, repeat_active ? "Ulang: Aktif (Loop)" : "Putar: Sekali (1x)", 8, rep_y,
         card_w - 16, rep_h, repeat_active ? C_CYAN : C_PANEL_2,
         repeat_active ? C_BORDER : C_BORDER,
-        repeat_active ? ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG) : C_TEXT, FONT_10,
+        repeat_active ? accent_txt(ui_theme_mode_) : C_TEXT, FONT_10,
         [](lv_event_t* e) {
             if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                 return;
@@ -903,8 +913,12 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
             lv_obj_t* b = static_cast<lv_obj_t*>(lv_event_get_target(e));
             lv_obj_t* l = lv_obj_get_child(b, 0);
             if (l) {
-                lv_label_set_text(l, nxt ? "🔁 ULANG: TERUS (LOOP)" : "▶️ PUTAR: 1x (SEKALI)");
-                lv_obj_set_style_text_color(l, nxt ? ((pc->self->GetUiThemeMode() == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG) : C_TEXT,
+                uint8_t m = pc->self->GetUiThemeMode();
+                lv_color_t on_c = (m == UI_THEME_NEOBRUTALISM || m == UI_THEME_CLEAN_LIGHT || m == UI_THEME_CYBERPUNK)
+                                      ? lv_color_white()
+                                      : C_BG;
+                lv_label_set_text(l, nxt ? "Ulang: Aktif (Loop)" : "Putar: Sekali (1x)");
+                lv_obj_set_style_text_color(l, nxt ? on_c : C_TEXT,
                                             LV_PART_MAIN);
             }
             lv_obj_set_style_bg_color(b, nxt ? C_CYAN : C_PANEL_2, LV_PART_MAIN);
@@ -916,9 +930,9 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
     int play_y = (height_ < 260) ? 132 : 166;
     int play_h = (height_ < 260) ? 30 : 34;
     MakeButton(
-        card, is_playing ? "⏹ HENTIKAN MUSIK" : "▶ PUTAR SEKARANG", 8, play_y, card_w - 16, play_h,
+        card, is_playing ? "Hentikan Musik" : "Putar Sekarang", 8, play_y, card_w - 16, play_h,
         is_playing ? C_RED : C_CYAN, C_BORDER,
-        is_playing ? lv_color_white() : ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG), FONT_12,
+        is_playing ? lv_color_white() : accent_txt(ui_theme_mode_), FONT_12,
         [](lv_event_t* e) {
             if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                 return;
@@ -966,7 +980,7 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
     if (is_online) {
         int half_w = (card_w - 24) / 2;
         MakeButton(
-            card, "⬇ UNDUH SD", 8, bot_y, half_w, bot_h, lv_color_hex(0x13382C), C_MINT, C_MINT,
+            card, "Unduh ke SD", 8, bot_y, half_w, bot_h, lv_color_hex(0x13382C), C_MINT, C_MINT,
             FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
@@ -987,7 +1001,7 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
             pctx);
 
         MakeButton(
-            card, "✕ TUTUP", 8 + half_w + 8, bot_y, half_w, bot_h, lv_color_hex(0x1E1E22),
+            card, "Tutup", 8 + half_w + 8, bot_y, half_w, bot_h, lv_color_hex(0x1E1E22),
             lv_color_hex(0x2D2D32), lv_color_hex(0xA1A1AA), FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
@@ -1003,7 +1017,7 @@ void NovaDisplay::ShowAudioPlayerModal(const std::string& title,
             this);
     } else {
         MakeButton(
-            card, "✕ KEMBALI KE FILE HUB", 8, bot_y, card_w - 16, bot_h, lv_color_hex(0x1E1E22),
+            card, "Kembali ke Berkas", 8, bot_y, card_w - 16, bot_h, lv_color_hex(0x1E1E22),
             lv_color_hex(0x2D2D32), lv_color_hex(0xA1A1AA), FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
@@ -1230,7 +1244,7 @@ void NovaDisplay::CloseDownloadModal(bool success) {
 
 void NovaDisplay::BuildMusicSource() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "MUSIK");
+    MakeHeader(root, "Musik");
 
     bool wifi = CloudWifiConnected();
     bool ble_connected = false;
@@ -1305,7 +1319,7 @@ void NovaDisplay::BuildMusicSource() {
 
     make_card(right_x, bottom_y, card_w, card_h, "Cloud Xiaozhi",
               cloud_sub, ICON_WIFI, wifi ? C_CYAN : C_MUTED, wifi,
-              wifi ? "WIFI OK • CEK CLOUD  >" : "BUKA WI-FI DULU  >",
+              wifi ? "WIFI OK | CEK CLOUD  >" : "BUKA WI-FI DULU  >",
               wifi ? PAGE_CLOUD_MUSIC : PAGE_WIFI);
 
     MakeBottomNav(root, PAGE_MUSIC_SOURCE);
@@ -1318,7 +1332,7 @@ void NovaDisplay::BuildCloudMusic() {
     }
 
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "MUSIK CLOUD");
+    MakeHeader(root, "Musik Cloud");
 
     const bool land = (width_ > height_);
     const int content_x = land ? 8 : 10;
@@ -1707,7 +1721,7 @@ void NovaDisplay::BuildCloudPlayer() {
     cloud_player_ui_vol_ = -1;
 
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "MUSIK CLOUD");
+    MakeHeader(root, "Musik Cloud");
 
     if (cloud_active_video_.empty()) {
         lv_obj_t* card = MakePanel(root, 10, 62, 220, 100, C_PANEL, C_BORDER, 14);
@@ -1924,7 +1938,7 @@ void NovaDisplay::BuildCloudPlayer() {
                 self->cloud_player_ui_br_ = br;
                 self->cloud_player_ui_vol_ = vol;
                 char buf[48];
-                std::snprintf(buf, sizeof(buf), "Opus %s / 40k  •  Vol %d%%",
+                std::snprintf(buf, sizeof(buf), "Opus %s / 40k  |  Vol %d%%",
                               br.c_str(), vol);
                 lv_label_set_text(self->cloud_player_bitrate_lbl_, buf);
             }

@@ -170,9 +170,9 @@ void NovaDisplay::ChronchiTile(lv_obj_t* root, int x, int y, const char* name,
     lv_obj_add_flag(tile, LV_OBJ_FLAG_SCROLL_CHAIN);
     MakeIcon(tile, icon, 8, 13, accent, 26);
     lv_obj_t* name_lbl = MakeLabel(tile, name, 40, 7, 58, 19, FONT_14, C_TEXT);
-    lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_DOT);
     lv_obj_t* desc_lbl = MakeLabel(tile, description, 40, 27, 58, 18, FONT_10, C_MUTED);
-    lv_label_set_long_mode(desc_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_label_set_long_mode(desc_lbl, LV_LABEL_LONG_DOT);
     lv_obj_set_user_data(tile, (void*)(intptr_t)screen);
     lv_obj_add_event_cb(tile, OnLaunchChronchiScreen, LV_EVENT_CLICKED, this);
 }
@@ -186,9 +186,9 @@ void NovaDisplay::AppTile(lv_obj_t* root, int x, int y, const char* name, const 
     lv_obj_add_flag(tile, LV_OBJ_FLAG_SCROLL_CHAIN);
     MakeIcon(tile, icon, 8, 13, accent, 26);
     lv_obj_t* name_lbl = MakeLabel(tile, name, 40, 7, 58, 19, FONT_14, C_TEXT);
-    lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_DOT);
     lv_obj_t* desc_lbl = MakeLabel(tile, description, 40, 27, 58, 18, FONT_10, C_MUTED);
-    lv_label_set_long_mode(desc_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_label_set_long_mode(desc_lbl, LV_LABEL_LONG_DOT);
     lv_obj_set_user_data(tile, (void*)(intptr_t)destination);
     lv_obj_add_event_cb(tile, OnNavClicked, LV_EVENT_CLICKED, this);
 }
@@ -198,7 +198,7 @@ void NovaDisplay::BuildApps() {
     MakeHeader(root, "APLIKASI", false);
 
     if (width_ > 240) {
-        // === RESPONSIVE LANDSCAPE 6-COLUMN APP GRID (Semua Aplikasi & Fitur Chronos HP) ===
+        // === RESPONSIVE LANDSCAPE 5-COLUMN APP GRID (Semua Aplikasi & Fitur Chronos HP) ===
         struct AppGridItem {
             const char* name;
             IconKind icon;
@@ -209,30 +209,28 @@ void NovaDisplay::BuildApps() {
         };
 
         static const AppGridItem kApps[] = {
-            {"App Info", ICON_INFO, C_VIOLET, PAGE_APP_INFO, -1, false},
-            {"Watchfaces", ICON_WATCHFACE, C_CYAN, PAGE_WATCHFACES, -1, false},
             {"Xiaozhi", ICON_AI, C_CYAN, PAGE_AI, -1, false},
             {"Navigasi", ICON_NAV, C_MINT, PAGE_NAV, -1, false},
-            {"Musik HP", ICON_AUDIO, C_AMBER, PAGE_MUSIC_SOURCE, -1, false},
+            {"Musik HP", ICON_MUSIC, C_AMBER, PAGE_MUSIC_SOURCE, -1, false},
             {"Notif HP", ICON_CHAT, C_CYAN, PAGE_NOTIF, -1, false},
-            {"Cuaca HP", ICON_WEATHER, C_AMBER, PAGE_WEATHER, -1, false},
+            {"Cuaca", ICON_WEATHER, C_AMBER, PAGE_WEATHER, -1, false},
             {"Cari HP", ICON_PHONE, C_MINT, PAGE_PHONE, -1, false},
+            {"Tema Jam", ICON_WATCHFACE, C_CYAN, PAGE_WATCHFACES, -1, false},
             {"Radio", ICON_RADIO, C_MINT, PAGE_RADIO, -1, false},
             {"Wi-Fi", ICON_WIFI, C_CYAN, PAGE_WIFI, -1, false},
             {"Audio", ICON_AUDIO, C_AMBER, PAGE_AUDIO, -1, false},
             {"File Hub", ICON_FILES, C_VIOLET, PAGE_FILES, -1, false},
-                {"Tampilan", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY, -1, false},
+            {"Tampilan", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY, -1, false},
             {"Baterai", ICON_BATTERY, C_MINT, PAGE_BATTERY, -1, false},
             {"Atur", ICON_SETTINGS, C_VIOLET, PAGE_SETTINGS, -1, false},
-            {"Kalkulator", ICON_CALC, C_CYAN, PAGE_CALCULATOR, -1, false},
+            {"Kalkul.", ICON_CALC, C_CYAN, PAGE_CALCULATOR, -1, false},
             {"Game", ICON_GAME, C_AMBER, PAGE_APPS, -1, true},
-            {"Pin Lab", ICON_CHIP, C_CYAN, PAGE_PINLAB, -1, false},
+            {"Pin Lab", ICON_GYRO, C_CYAN, PAGE_PINLAB, -1, false},
             {"Pintasan", ICON_SETTINGS, C_CYAN, PAGE_QUICK, -1, false},
             {"Piano", ICON_PIANO, C_CYAN, PAGE_PIANO, -1, false},
             {"Sketch", ICON_DRAW, C_VIOLET, PAGE_SKETCH, -1, false},
             {"Monitor", ICON_DASHBOARD, C_MINT, PAGE_MONITOR, -1, false},
-            {"App Info", ICON_INFO, C_VIOLET, PAGE_APP_INFO, -1, false},
-            {"Watchfaces", ICON_WATCHFACE, C_CYAN, PAGE_WATCHFACES, -1, false}};
+            {"App Info", ICON_INFO, C_VIOLET, PAGE_APP_INFO, -1, false}};
 
         lv_obj_t* list = lv_obj_create(root);
         lv_obj_set_pos(list, 0, 32);
@@ -245,12 +243,12 @@ void NovaDisplay::BuildApps() {
         lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
         const int total_apps = sizeof(kApps) / sizeof(kApps[0]);
-        const int cols = 6;
-        const int tile_w = 46;
-        const int tile_h = 52;
+        const int cols = 5;
+        const int tile_w = 56;
+        const int tile_h = 56;
         const int gap_x = 6;
         const int gap_y = 6;
-        const int start_x = 7;
+        const int start_x = 8;
         const int start_y = 4;
 
         for (int i = 0; i < total_apps; ++i) {
@@ -262,12 +260,13 @@ void NovaDisplay::BuildApps() {
             lv_obj_t* tile = lv_btn_create(list);
             lv_obj_set_pos(tile, x, y);
             lv_obj_set_size(tile, tile_w, tile_h);
-            StyleButton(tile, C_PANEL, C_BORDER, 8);
+            StyleButton(tile, C_PANEL, C_BORDER, 10);
+            lv_obj_add_flag(tile, LV_OBJ_FLAG_SCROLL_CHAIN);
 
-            MakeIcon(tile, kApps[i].icon, 11, 5, GetAppIconColor(i, kApps[i].icon), 24);
+            MakeIcon(tile, kApps[i].icon, 14, 6, GetAppIconColor(i, kApps[i].icon), 28);
             lv_obj_t* lbl =
-                MakeCenteredLabel(tile, kApps[i].name, 0, 32, tile_w, 14, FONT_10, C_TEXT);
-            lv_label_set_long_mode(lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+                MakeCenteredLabel(tile, kApps[i].name, 1, 38, tile_w - 2, 14, FONT_10, C_TEXT);
+            lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
 
             if (kApps[i].chronchi_screen >= 0) {
                 lv_obj_set_user_data(tile, (void*)(intptr_t)kApps[i].chronchi_screen);
@@ -297,74 +296,104 @@ void NovaDisplay::BuildApps() {
             }
         }
     } else {
-        // === PORTRAIT LAYOUT (240x320) ===
+        // === PORTRAIT 3-COLUMN ICON GRID (240x320) ===
         lv_obj_t* list = lv_obj_create(root);
         lv_obj_set_pos(list, 0, 36);
         lv_obj_set_size(list, 240, height_ - 67);
         lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_bottom(list, 70, LV_PART_MAIN);
+        lv_obj_set_style_pad_bottom(list, 20, LV_PART_MAIN);
         lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
         lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
-        MakeLabel(list, "SEMUA APLIKASI", 14, 4, 212, 16, FONT_12, C_MUTED);
+        MakeLabel(list, "SEMUA APLIKASI", 12, 4, 216, 16, FONT_12, C_MUTED);
 
         struct PortraitAppTile {
             const char* name;
-            const char* desc;
             IconKind icon;
             int color_idx;
             Page page;
-            int chronos_screen;  // >= 0: AppTileChronos, -1: Page, -2: GamesModal
+            int chronos_screen;  // >= 0: OpenChronos, -1: Page, -2: GamesModal
         };
         static const PortraitAppTile kPortraitApps[] = {
-            {"App Info", "Chip & memori", ICON_INFO, 23, PAGE_APP_INFO, -1},
-            {"Watchfaces", "Ganti face jam", ICON_WATCHFACE, 24, PAGE_WATCHFACES, -1},
-            {"Xiaozhi", "Asisten AI", ICON_AI, 0, PAGE_AI, -1},
-            {"Radio Live", "Online Stream", ICON_RADIO, 1, PAGE_RADIO, -1},
-            {"Navigasi", "Google Maps", ICON_NAV_ARROW, 2, PAGE_NAV, -1},
-            {"Musik HP", "Remote Media", ICON_MUSIC, 3, PAGE_MUSIC_SOURCE, -1},
-            {"Notif HP", "Pusat Pesan", ICON_CHAT, 4, PAGE_NOTIF, 4},
-            {"Cuaca HP", "Info Cuaca", ICON_WEATHER, 5, PAGE_WEATHER, 2},
-            {"Cari HP", "Deringkan HP", ICON_PHONE, 6, PAGE_PHONE, -1},
-            {"Wi-Fi", "Jaringan", ICON_WIFI, 8, PAGE_WIFI, -1},
-            {"Audio", "Suara I/O", ICON_AUDIO, 9, PAGE_AUDIO, -1},
-            {"File Hub", "Berkas", ICON_FILES, 10, PAGE_FILES, 8},
-            {"Kalender", "Chronos calendar", ICON_CALENDAR, 11, PAGE_HOME, 10},
-            {"Tampilan", "Kecerahan", ICON_BRIGHTNESS, 12, PAGE_DISPLAY, -1},
-            {"Baterai", "Status daya", ICON_BATTERY, 13, PAGE_BATTERY, -1},
-            {"Atur", "Sistem", ICON_SETTINGS, 14, PAGE_SETTINGS, 3},
-            {"Kalkulator", "Hitung cepat", ICON_CALC, 15, PAGE_CALCULATOR, -1},
-            {"Game", "Koleksi Game", ICON_GAME, 16, PAGE_APPS, -2},
-            {"Pin Lab", "Hardware", ICON_GYRO, 17, PAGE_PINLAB, -1},
-            {"Mini Piano", "Synthesizer", ICON_PIANO, 19, PAGE_PIANO, -1},
-            {"Sketchpad", "Papan Gambar", ICON_DRAW, 20, PAGE_SKETCH, -1},
-            {"Monitor", "Task & CPU", ICON_DASHBOARD, 21, PAGE_MONITOR, -1},
-            {"Timer", "Chronos timer", ICON_TIMER, 22, PAGE_HOME, 11},
+            {"Xiaozhi", ICON_AI, 0, PAGE_AI, -1},
+            {"Navigasi", ICON_NAV_ARROW, 2, PAGE_NAV, -1},
+            {"Musik HP", ICON_MUSIC, 3, PAGE_MUSIC_SOURCE, -1},
+            {"Notif HP", ICON_CHAT, 4, PAGE_NOTIF, 4},
+            {"Cuaca", ICON_WEATHER, 5, PAGE_WEATHER, 2},
+            {"Cari HP", ICON_PHONE, 6, PAGE_PHONE, -1},
+            {"Kalender", ICON_CALENDAR, 11, PAGE_HOME, 10},
+            {"Timer", ICON_TIMER, 22, PAGE_HOME, 11},
+            {"Tema Jam", ICON_WATCHFACE, 24, PAGE_WATCHFACES, -1},
+            {"Radio", ICON_RADIO, 1, PAGE_RADIO, -1},
+            {"Wi-Fi", ICON_WIFI, 8, PAGE_WIFI, -1},
+            {"Audio", ICON_AUDIO, 9, PAGE_AUDIO, -1},
+            {"File Hub", ICON_FILES, 10, PAGE_FILES, 8},
+            {"Tampilan", ICON_BRIGHTNESS, 12, PAGE_DISPLAY, -1},
+            {"Baterai", ICON_BATTERY, 13, PAGE_BATTERY, -1},
+            {"Atur", ICON_SETTINGS, 14, PAGE_SETTINGS, 3},
+            {"Kalkul.", ICON_CALC, 15, PAGE_CALCULATOR, -1},
+            {"Game", ICON_GAME, 16, PAGE_APPS, -2},
+            {"Pin Lab", ICON_GYRO, 17, PAGE_PINLAB, -1},
+            {"Piano", ICON_PIANO, 19, PAGE_PIANO, -1},
+            {"Sketch", ICON_DRAW, 20, PAGE_SKETCH, -1},
+            {"Monitor", ICON_DASHBOARD, 21, PAGE_MONITOR, -1},
+            {"App Info", ICON_INFO, 23, PAGE_APP_INFO, -1},
         };
 
         const int tile_count = (int)(sizeof(kPortraitApps) / sizeof(kPortraitApps[0]));
+        const int cols = 3;
+        const int tile_w = 68;
+        const int tile_h = 68;
+        const int gap_x = 8;
+        const int gap_y = 8;
+        const int start_x = 10;
+        const int start_y = 24;
+
         for (int i = 0; i < tile_count; ++i) {
             const auto& item = kPortraitApps[i];
-            int tx = (i % 2 == 0) ? 12 : 126;
-            int ty = 24 + (i / 2) * 60;
+            int c = i % cols;
+            int r = i / cols;
+            int tx = start_x + c * (tile_w + gap_x);
+            int ty = start_y + r * (tile_h + gap_y);
             lv_color_t clr = GetAppIconColor(item.color_idx, item.icon);
+
+            lv_obj_t* tile = lv_btn_create(list);
+            lv_obj_set_pos(tile, tx, ty);
+            lv_obj_set_size(tile, tile_w, tile_h);
+            StyleButton(tile, C_PANEL, C_BORDER, 12);
+            lv_obj_add_flag(tile, LV_OBJ_FLAG_SCROLL_CHAIN);
+
+            MakeIcon(tile, item.icon, 18, 8, clr, 32);
+            lv_obj_t* name_lbl =
+                MakeCenteredLabel(tile, item.name, 2, 45, tile_w - 4, 16, FONT_12, C_TEXT);
+            lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_DOT);
+
             if (item.chronos_screen >= 0) {
-                AppTileChronos(list, tx, ty, item.name, item.desc, item.icon, clr, item.chronos_screen);
-            } else if (item.chronos_screen == -2) {
-                lv_obj_t* game_tile = lv_btn_create(list);
-                lv_obj_set_pos(game_tile, tx, ty);
-                lv_obj_set_size(game_tile, 102, 54);
-                StyleButton(game_tile, C_PANEL, C_BORDER, 12);
-                MakeIcon(game_tile, item.icon, 8, 13, clr, 26);
-                lv_obj_t* g_name = MakeLabel(game_tile, item.name, 40, 7, 58, 19, FONT_14, C_TEXT);
-                lv_label_set_long_mode(g_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
-                lv_obj_t* g_desc = MakeLabel(game_tile, item.desc, 40, 27, 58, 18, FONT_10, C_MUTED);
-                lv_label_set_long_mode(g_desc, LV_LABEL_LONG_SCROLL_CIRCULAR);
-                lv_obj_add_flag(game_tile, LV_OBJ_FLAG_SCROLL_CHAIN);
+                lv_obj_set_user_data(tile, (void*)(intptr_t)item.chronos_screen);
                 lv_obj_add_event_cb(
-                    game_tile,
+                    tile,
+                    [](lv_event_t* e) {
+                        if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                            return;
+                        lv_indev_t* indev = lv_indev_active();
+                        if (indev && lv_indev_get_scroll_obj(indev) != nullptr)
+                            return;
+                        lv_obj_t* b = (lv_obj_t*)lv_event_get_current_target(e);
+                        if (!b)
+                            b = (lv_obj_t*)lv_event_get_target(e);
+                        if (b && (lv_obj_is_scrolling(b) ||
+                                  (lv_obj_get_parent(b) && lv_obj_is_scrolling(lv_obj_get_parent(b)))))
+                            return;
+                        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                        if (self && b)
+                            self->OpenChronos((int)(intptr_t)lv_obj_get_user_data(b));
+                    },
+                    LV_EVENT_CLICKED, this);
+            } else if (item.chronos_screen == -2) {
+                lv_obj_add_event_cb(
+                    tile,
                     [](lv_event_t* e) {
                         if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                             return;
@@ -381,10 +410,10 @@ void NovaDisplay::BuildApps() {
                     },
                     LV_EVENT_CLICKED, this);
             } else {
-                AppTile(list, tx, ty, item.name, item.desc, item.icon, clr, item.page);
+                lv_obj_set_user_data(tile, (void*)(intptr_t)item.page);
+                lv_obj_add_event_cb(tile, OnNavClicked, LV_EVENT_CLICKED, this);
             }
         }
-
     }
 
     MakeBottomNav(root, PAGE_APPS);
@@ -522,7 +551,7 @@ void NovaDisplay::SetIconColorMode(uint8_t mode) {
 }
 
 lv_color_t NovaDisplay::GetAppIconColor(int index, IconKind kind) {
-    if (ui_theme_mode_ == UI_THEME_EPAPER) {
+    if (IsEpaperTheme(ui_theme_mode_)) {
         return C_TEXT;
     }
     if (icon_color_mode_ == ICON_COLOR_THEME) {
@@ -677,10 +706,10 @@ void NovaDisplay::BuildQuick() {
         StyleButton(wifi_tile, C_PANEL, C_BORDER, 10);
         MakeIcon(wifi_tile, ICON_WIFI, 10, 12, C_CYAN, 24);
         lv_obj_t* w_name = MakeLabel(wifi_tile, "Wi-Fi", 42, 7, 56, 17, FONT_14, C_TEXT);
-        lv_label_set_long_mode(w_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(w_name, LV_LABEL_LONG_DOT);
         lv_obj_t* w_sub = MakeLabel(wifi_tile, wifi_connected ? "Terhubung" : "Buka menu", 42, 26,
                                     56, 17, FONT_10, C_MUTED);
-        lv_label_set_long_mode(w_sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(w_sub, LV_LABEL_LONG_DOT);
         lv_obj_set_user_data(wifi_tile, (void*)(intptr_t)PAGE_WIFI);
         lv_obj_add_event_cb(wifi_tile, OnNavClicked, LV_EVENT_CLICKED, this);
 
@@ -690,10 +719,10 @@ void NovaDisplay::BuildQuick() {
         StyleButton(audio_tile, C_PANEL, C_BORDER, 10);
         MakeIcon(audio_tile, ICON_AUDIO, 10, 12, muted_ ? C_MUTED : C_AMBER, 24);
         lv_obj_t* a_name = MakeLabel(audio_tile, "Audio", 42, 7, 56, 17, FONT_14, C_TEXT);
-        lv_label_set_long_mode(a_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(a_name, LV_LABEL_LONG_DOT);
         lv_obj_t* a_sub = MakeLabel(audio_tile, muted_ ? "UI senyap" : "UI aktif", 42, 26, 56, 17,
                                     FONT_10, C_MUTED);
-        lv_label_set_long_mode(a_sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(a_sub, LV_LABEL_LONG_DOT);
         lv_obj_add_event_cb(audio_tile, OnMuteTileClicked, LV_EVENT_CLICKED, this);
 
         lv_obj_t* disp_tile = lv_btn_create(root);
@@ -702,9 +731,9 @@ void NovaDisplay::BuildQuick() {
         StyleButton(disp_tile, C_PANEL, C_BORDER, 10);
         MakeIcon(disp_tile, ICON_BRIGHTNESS, 10, 12, C_AMBER, 24);
         lv_obj_t* d_name = MakeLabel(disp_tile, "Tampilan", 42, 7, 56, 17, FONT_14, C_TEXT);
-        lv_label_set_long_mode(d_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(d_name, LV_LABEL_LONG_DOT);
         lv_obj_t* d_sub = MakeLabel(disp_tile, "Brightness", 42, 26, 56, 17, FONT_10, C_MUTED);
-        lv_label_set_long_mode(d_sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(d_sub, LV_LABEL_LONG_DOT);
         lv_obj_set_user_data(disp_tile, (void*)(intptr_t)PAGE_DISPLAY);
         lv_obj_add_event_cb(disp_tile, OnNavClicked, LV_EVENT_CLICKED, this);
         lv_obj_add_event_cb(
@@ -724,9 +753,9 @@ void NovaDisplay::BuildQuick() {
         StyleButton(set_tile, C_PANEL, C_BORDER, 10);
         MakeIcon(set_tile, ICON_SETTINGS, 10, 12, C_VIOLET, 24);
         lv_obj_t* s_name = MakeLabel(set_tile, "Atur", 42, 7, 56, 17, FONT_14, C_TEXT);
-        lv_label_set_long_mode(s_name, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(s_name, LV_LABEL_LONG_DOT);
         lv_obj_t* s_sub = MakeLabel(set_tile, "Semua opsi", 42, 26, 56, 17, FONT_10, C_MUTED);
-        lv_label_set_long_mode(s_sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(s_sub, LV_LABEL_LONG_DOT);
         lv_obj_set_user_data(set_tile, (void*)(intptr_t)PAGE_SETTINGS);
         lv_obj_add_event_cb(set_tile, OnNavClicked, LV_EVENT_CLICKED, this);
 

@@ -66,6 +66,8 @@ bool qrcodegen_getModule(const uint8_t qrcode[], int x, int y);
 LV_FONT_DECLARE(lv_font_montserrat_10);
 LV_FONT_DECLARE(lv_font_montserrat_12);
 LV_FONT_DECLARE(lv_font_montserrat_14);
+LV_FONT_DECLARE(lv_font_montserrat_16);
+LV_FONT_DECLARE(lv_font_montserrat_20);
 LV_FONT_DECLARE(lv_font_montserrat_24);
 LV_FONT_DECLARE(lv_font_montserrat_48);
 LV_FONT_DECLARE(font_material_symbols_20_4);
@@ -74,8 +76,8 @@ LV_FONT_DECLARE(font_material_symbols_30_4);
 #define FONT_10 (&lv_font_montserrat_10)
 #define FONT_12 (&lv_font_montserrat_12)
 #define FONT_14 (&lv_font_montserrat_14)
-#define FONT_16 (&lv_font_montserrat_14)
-#define FONT_20 (&lv_font_montserrat_24)
+#define FONT_16 (&lv_font_montserrat_16)
+#define FONT_20 (&lv_font_montserrat_20)
 #define FONT_24 (&lv_font_montserrat_24)
 #define FONT_28 (&lv_font_montserrat_24)
 #define FONT_36 (&lv_font_montserrat_24)
@@ -116,6 +118,11 @@ extern lv_color_t C_RED;
 extern lv_color_t C_TEXT;
 extern lv_color_t C_MUTED;
 extern lv_color_t C_DARK;
+
+// Returns a PSRAM-cached area-averaged downscaled copy of an RGB565A8 icon
+// so LVGL blits 1:1 with zero runtime scaling overhead during scrolling.
+// Falls back to `src` if already exact size, unsupported format, or OOM.
+const lv_image_dsc_t* NovaGetScaledIconDsc(const lv_image_dsc_t* src, int target_px);
 
 // Board-private callbacks shared by multiple Nova feature modules.
 void OnLaunchAiVoice(lv_event_t* event);

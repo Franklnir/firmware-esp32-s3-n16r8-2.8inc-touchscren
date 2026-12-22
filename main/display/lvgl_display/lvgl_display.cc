@@ -377,7 +377,9 @@ void LvglDisplay::UpdateStatusBar(bool update_all) {
         }
 
         lv_color_t bat_clr = icon_clr;
-        if (charging) {
+        if (IsEpaperThemeMode(eff_ui.mode)) {
+            bat_clr = icon_clr;
+        } else if (charging) {
             bat_clr = is_light_bg ? lv_color_hex(0x059669) : lv_color_hex(0x22C55E);
         } else if (battery_level <= 20) {
             bat_clr = lv_color_hex(0xEF4444);

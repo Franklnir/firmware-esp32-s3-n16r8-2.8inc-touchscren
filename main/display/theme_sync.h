@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+#include <atomic>
+#include <esp_memory_utils.h>
 #include "settings.h"
 
 struct ThemeSyncInfo {
@@ -564,12 +566,26 @@ enum UiThemeModeId : uint8_t {
     UI_THEME_MODE_EPAPER = 1,
     UI_THEME_MODE_NEOBRUTALISM = 2,
     UI_THEME_MODE_GLASS = 3,
+    UI_THEME_MODE_CLEAN_LIGHT = 4,
+    UI_THEME_MODE_AMOLED = 5,
+    UI_THEME_MODE_TERMINAL = 6,
+    UI_THEME_MODE_NORD = 7,
+    UI_THEME_MODE_CYBERPUNK = 8,
+    UI_THEME_MODE_COFFEE = 9,
+    UI_THEME_MODE_EPAPER_ORANGE = 10,
+    UI_THEME_MODE_EPAPER_MATCHA = 11,
+    UI_THEME_MODE_MAX = UI_THEME_MODE_EPAPER_MATCHA,
 };
+
+inline bool IsEpaperThemeMode(uint8_t mode) {
+    return mode == UI_THEME_MODE_EPAPER || mode == UI_THEME_MODE_EPAPER_ORANGE ||
+           mode == UI_THEME_MODE_EPAPER_MATCHA;
+}
 
 inline uint8_t GetActiveUiThemeMode() {
     Settings nova_s("nova", false);
     int m = nova_s.GetInt("ui_theme", UI_THEME_MODE_CUSTOM);
-    if (m < UI_THEME_MODE_CUSTOM || m > UI_THEME_MODE_GLASS) {
+    if (m < UI_THEME_MODE_CUSTOM || m > UI_THEME_MODE_MAX) {
         return UI_THEME_MODE_CUSTOM;
     }
     return static_cast<uint8_t>(m);
@@ -592,29 +608,102 @@ struct ActiveUiThemeColors {
     uint32_t system_text_color;
 };
 
+inline ActiveUiThemeColors& GetCachedUiThemeColorsStorage() {
+    static ActiveUiThemeColors s_cached{};
+    return s_cached;
+}
+
+inline std::atomic<bool>& GetCachedUiThemeColorsValid() {
+    static std::atomic<bool> s_valid{false};
+    return s_valid;
+}
+
 inline ActiveUiThemeColors GetEffectiveUiThemeColors(uint32_t custom_bg_fallback = 0x0B1220,
                                                        uint32_t custom_panel_fallback = 0x141F31,
                                                        uint32_t custom_border_fallback = 0x2B3B52,
                                                        uint32_t custom_accent_fallback = 0x63DDF2,
                                                        uint32_t custom_hdr_icon_clr = 0xFFFFFF) {
+    // Prevent SPI-flash / NVS panic when called from a task with a PSRAM stack (e.g. yt_poller).
+    int stack_probe = 0;
+    if (!esp_ptr_internal(&stack_probe)) {
+        if (GetCachedUiThemeColorsValid().load(std::memory_order_acquire)) {
+            return GetCachedUiThemeColorsStorage();
+        }
+        ActiveUiThemeColors fb{};
+        fb.mode = UI_THEME_MODE_CUSTOM;
+        fb.bg_color = custom_bg_fallback;
+        fb.bar_color = custom_bg_fallback;
+        fb.panel_color = custom_panel_fallback;
+        fb.panel2_color = custom_panel_fallback;
+        fb.border_color = custom_border_fallback;
+        fb.accent_color = custom_accent_fallback;
+        fb.text_color = 0xF1F5FA;
+        fb.muted_color = 0x91A0B5;
+        fb.header_icon_color = custom_hdr_icon_clr;
+        return fb;
+    }
+
+    auto cache_and_return = [](const ActiveUiThemeColors& c) -> ActiveUiThemeColors {
+        GetCachedUiThemeColorsStorage() = c;
+        GetCachedUiThemeColorsValid().store(true, std::memory_order_release);
+        return c;
+    };
+
     ActiveUiThemeColors out{};
     out.mode = GetActiveUiThemeMode();
 
     if (out.mode == UI_THEME_MODE_EPAPER) {
-        out.bg_color = 0xF2EDE2;
-        out.bar_color = 0xE8E2D5;
-        out.panel_color = 0xFAF7F0;
-        out.panel2_color = 0xE4DDD0;
-        out.border_color = 0x1E1E1E;
-        out.accent_color = 0x141414;
-        out.text_color = 0x141414;
-        out.muted_color = 0x57534E;
-        out.header_icon_color = 0x141414;
-        out.user_bubble_color = 0xE4DDD0;
-        out.assistant_bubble_color = 0xFAF7F0;
-        out.system_bubble_color = 0xE8E2D5;
-        out.system_text_color = 0x141414;
-        return out;
+        // E-Paper 1: Koran Hitam-Putih (kertas newsprint + tinta hitam pekat)
+        out.bg_color = 0xEBE6DB;
+        out.bar_color = 0xE0DACB;
+        out.panel_color = 0xF5F2EA;
+        out.panel2_color = 0xDFD9CA;
+        out.border_color = 0x181818;
+        out.accent_color = 0x111111;
+        out.text_color = 0x111111;
+        out.muted_color = 0x52504A;
+        out.header_icon_color = 0x111111;
+        out.user_bubble_color = 0xDFD9CA;
+        out.assistant_bubble_color = 0xF5F2EA;
+        out.system_bubble_color = 0xE0DACB;
+        out.system_text_color = 0x111111;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_EPAPER_ORANGE) {
+        // E-Paper 2: Full Orange (kertas E-Ink oranye penuh + tinta hitam hangat)
+        out.bg_color = 0xF98B2B;
+        out.bar_color = 0xEE7A1A;
+        out.panel_color = 0xFDB366;
+        out.panel2_color = 0xEA7317;
+        out.border_color = 0x220C00;
+        out.accent_color = 0x1A0900;
+        out.text_color = 0x1A0900;
+        out.muted_color = 0x5C2800;
+        out.header_icon_color = 0x1A0900;
+        out.user_bubble_color = 0xFA9A38;
+        out.assistant_bubble_color = 0xFDB86B;
+        out.system_bubble_color = 0xF28424;
+        out.system_text_color = 0x1A0900;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_EPAPER_MATCHA) {
+        // E-Paper 3: E-Ink Matcha / Sage (kertas hijau sage lembut + tinta hijau-hitam tua)
+        out.bg_color = 0xD6E4D2;
+        out.bar_color = 0xC7DAC1;
+        out.panel_color = 0xE8F1E5;
+        out.panel2_color = 0xC5D8BF;
+        out.border_color = 0x14261A;
+        out.accent_color = 0x102115;
+        out.text_color = 0x102115;
+        out.muted_color = 0x3E5947;
+        out.header_icon_color = 0x102115;
+        out.user_bubble_color = 0xC5D8BF;
+        out.assistant_bubble_color = 0xE8F1E5;
+        out.system_bubble_color = 0xC7DAC1;
+        out.system_text_color = 0x102115;
+        return cache_and_return(out);
     }
 
     if (out.mode == UI_THEME_MODE_NEOBRUTALISM) {
@@ -631,7 +720,7 @@ inline ActiveUiThemeColors GetEffectiveUiThemeColors(uint32_t custom_bg_fallback
         out.assistant_bubble_color = 0xFFFFFF;
         out.system_bubble_color = 0xFACC15;
         out.system_text_color = 0x09090B;
-        return out;
+        return cache_and_return(out);
     }
 
     if (out.mode == UI_THEME_MODE_GLASS) {
@@ -648,7 +737,109 @@ inline ActiveUiThemeColors GetEffectiveUiThemeColors(uint32_t custom_bg_fallback
         out.assistant_bubble_color = 0x1B2B4B;
         out.system_bubble_color = 0x13203E;
         out.system_text_color = 0xBAE6FD;
-        return out;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_CLEAN_LIGHT) {
+        out.bg_color = 0xF2F4F8;
+        out.bar_color = 0xF8FAFC;
+        out.panel_color = 0xFFFFFF;
+        out.panel2_color = 0xE5ECF6;
+        out.border_color = 0xD8E1EC;
+        out.accent_color = 0x007AFF;
+        out.text_color = 0x111827;
+        out.muted_color = 0x64748B;
+        out.header_icon_color = 0x111827;
+        out.user_bubble_color = 0x007AFF;
+        out.assistant_bubble_color = 0xFFFFFF;
+        out.system_bubble_color = 0xE5ECF6;
+        out.system_text_color = 0x111827;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_AMOLED) {
+        out.bg_color = 0x000000;
+        out.bar_color = 0x000000;
+        out.panel_color = 0x0A0A0C;
+        out.panel2_color = 0x16181D;
+        out.border_color = 0x262930;
+        out.accent_color = 0x00F0FF;
+        out.text_color = 0xFFFFFF;
+        out.muted_color = 0x71717A;
+        out.header_icon_color = 0xFFFFFF;
+        out.user_bubble_color = 0x16181D;
+        out.assistant_bubble_color = 0x0A0A0C;
+        out.system_bubble_color = 0x0A0A0C;
+        out.system_text_color = 0x00F0FF;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_TERMINAL) {
+        out.bg_color = 0x020A04;
+        out.bar_color = 0x030F05;
+        out.panel_color = 0x051408;
+        out.panel2_color = 0x0B2912;
+        out.border_color = 0x1FA64B;
+        out.accent_color = 0x39FF14;
+        out.text_color = 0x86FF9E;
+        out.muted_color = 0x3B8A4E;
+        out.header_icon_color = 0x39FF14;
+        out.user_bubble_color = 0x0B2912;
+        out.assistant_bubble_color = 0x051408;
+        out.system_bubble_color = 0x030F05;
+        out.system_text_color = 0x39FF14;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_NORD) {
+        out.bg_color = 0x2E3440;
+        out.bar_color = 0x272C36;
+        out.panel_color = 0x3B4252;
+        out.panel2_color = 0x434C5E;
+        out.border_color = 0x4C566A;
+        out.accent_color = 0x88C0D0;
+        out.text_color = 0xECEFF4;
+        out.muted_color = 0xA5B1C2;
+        out.header_icon_color = 0xD8DEE9;
+        out.user_bubble_color = 0x4C566A;
+        out.assistant_bubble_color = 0x3B4252;
+        out.system_bubble_color = 0x272C36;
+        out.system_text_color = 0x88C0D0;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_CYBERPUNK) {
+        out.bg_color = 0x0D051A;
+        out.bar_color = 0x120624;
+        out.panel_color = 0x1A0B2E;
+        out.panel2_color = 0x2B124C;
+        out.border_color = 0x00F0FF;
+        out.accent_color = 0xFF007F;
+        out.text_color = 0xF5EEFF;
+        out.muted_color = 0xB39DDB;
+        out.header_icon_color = 0x00F0FF;
+        out.user_bubble_color = 0x2B124C;
+        out.assistant_bubble_color = 0x1A0B2E;
+        out.system_bubble_color = 0x120624;
+        out.system_text_color = 0x00F0FF;
+        return cache_and_return(out);
+    }
+
+    if (out.mode == UI_THEME_MODE_COFFEE) {
+        out.bg_color = 0x1B120C;
+        out.bar_color = 0x140D08;
+        out.panel_color = 0x291B12;
+        out.panel2_color = 0x3A271B;
+        out.border_color = 0x5C3E2A;
+        out.accent_color = 0xE6B17A;
+        out.text_color = 0xF7EDE2;
+        out.muted_color = 0xB59B84;
+        out.header_icon_color = 0xE6B17A;
+        out.user_bubble_color = 0x3A271B;
+        out.assistant_bubble_color = 0x291B12;
+        out.system_bubble_color = 0x140D08;
+        out.system_text_color = 0xE6B17A;
+        return cache_and_return(out);
     }
 
     const auto* synced = GetCurrentSyncedTheme();
@@ -668,7 +859,7 @@ inline ActiveUiThemeColors GetEffectiveUiThemeColors(uint32_t custom_bg_fallback
     out.assistant_bubble_color = 0;
     out.system_bubble_color = 0;
     out.system_text_color = 0;
-    return out;
+    return cache_and_return(out);
 }
 
 

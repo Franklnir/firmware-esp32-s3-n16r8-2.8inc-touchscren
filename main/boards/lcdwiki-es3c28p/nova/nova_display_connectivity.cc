@@ -273,7 +273,11 @@ void NovaDisplay::StartWebHotspot() {
 
     MakeButton(
         card, "TUTUP", 12, 162, 192, 34, C_CYAN, C_BORDER,
-        (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG, FONT_12,
+        (ui_theme_mode_ == UI_THEME_NEOBRUTALISM || ui_theme_mode_ == UI_THEME_CLEAN_LIGHT ||
+         ui_theme_mode_ == UI_THEME_CYBERPUNK)
+            ? lv_color_white()
+            : C_BG,
+        FONT_12,
         [](lv_event_t* e) {
             lv_obj_t* m = (lv_obj_t*)lv_event_get_user_data(e);
             if (m)
@@ -321,9 +325,9 @@ void NovaDisplay::UpdateBluetoothModal(bool ble_conn) {
 
     if (bt_status_lbl_) {
         const char* st_txt =
-            (width_ > 240) ? (ble_conn ? "● Terhubung" : "○ Siap Di-Scan")
-                           : (ble_conn ? "● BERHASIL TERHUBUNG!" : "○ SIAP DI-SCAN APP CHRONOS");
-        lv_color_t st_col = ble_conn ? lv_color_hex(0x22C55E) : lv_color_hex(0x38BDF8);
+            (width_ > 240) ? (ble_conn ? "Terhubung" : "Siap Di-Scan")
+                           : (ble_conn ? "Berhasil Terhubung" : "Siap Di-Scan Chronos");
+        lv_color_t st_col = ble_conn ? C_MINT : C_CYAN;
         lv_label_set_text(bt_status_lbl_, st_txt);
         lv_obj_set_style_text_color(bt_status_lbl_, st_col, LV_PART_MAIN);
     }
@@ -598,21 +602,20 @@ void NovaDisplay::ShowBluetoothModal() {
     if (!is_land) {
         // Portrait info rows
         char info_line[64];
-        snprintf(info_line, sizeof(info_line), "%s • %s", bname.c_str(), bmac.c_str());
-        MakeCenteredLabel(card, info_line, 0, 166, card_w - 20, 16, FONT_10,
-                          lv_color_hex(0xFDE047));
+        snprintf(info_line, sizeof(info_line), "%s | %s", bname.c_str(), bmac.c_str());
+        MakeCenteredLabel(card, info_line, 0, 166, card_w - 20, 16, FONT_10, C_AMBER);
 
-        const char* st_txt = ble_conn ? "● BERHASIL TERHUBUNG!" : "○ SIAP DI-SCAN APP CHRONOS";
-        lv_color_t st_col = ble_conn ? lv_color_hex(0x22C55E) : lv_color_hex(0x38BDF8);
+        const char* st_txt = ble_conn ? "Berhasil Terhubung" : "Siap Di-Scan Chronos";
+        lv_color_t st_col = ble_conn ? C_MINT : C_CYAN;
         bt_status_lbl_ = MakeCenteredLabel(card, st_txt, 0, 186, card_w - 20, 16, FONT_10, st_col);
 
         bt_inst_lbl_ = MakeCenteredLabel(
             card, ble_conn ? "Chronos App Siap Digunakan" : "Buka Chronos App di HP > Scan QR", 0,
-            204, card_w - 20, 16, FONT_10, ble_conn ? lv_color_hex(0x86EFAC) : C_MUTED);
+            204, card_w - 20, 16, FONT_10, ble_conn ? C_MINT : C_MUTED);
 
         MakeButton(
-            card, "TUTUP", 12, 244, card_w - 24, 32, lv_color_hex(0x0284C7),
-            lv_color_hex(0x38BDF8), lv_color_white(), FONT_12,
+            card, "TUTUP", 12, 244, card_w - 24, 32, C_CYAN, C_CYAN, C_BG,
+            FONT_12,
             [](lv_event_t* e) {
                 auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
                 if (self) {
@@ -628,20 +631,19 @@ void NovaDisplay::ShowBluetoothModal() {
         snprintf(name_buf, sizeof(name_buf), "Nama: %s", bname.c_str());
         snprintf(mac_buf, sizeof(mac_buf), "MAC: %s", bmac.c_str());
 
-        MakeLabel(card, name_buf, rx, 38, rw, 16, FONT_12, lv_color_hex(0xFDE047));
+        MakeLabel(card, name_buf, rx, 38, rw, 16, FONT_12, C_AMBER);
         MakeLabel(card, mac_buf, rx, 56, rw, 16, FONT_10, C_MUTED);
 
-        const char* st_txt = ble_conn ? "● Terhubung" : "○ Siap Di-Scan";
-        lv_color_t st_col = ble_conn ? lv_color_hex(0x22C55E) : lv_color_hex(0x38BDF8);
+        const char* st_txt = ble_conn ? "Terhubung" : "Siap Di-Scan";
+        lv_color_t st_col = ble_conn ? C_MINT : C_CYAN;
         bt_status_lbl_ = MakeLabel(card, st_txt, rx, 76, rw, 16, FONT_12, st_col);
 
         bt_inst_lbl_ = MakeLabel(
             card, ble_conn ? "Chronos App Siap Digunakan" : "Scan QR lewat Chronos App", rx, 96, rw,
-            32, FONT_10, ble_conn ? lv_color_hex(0x86EFAC) : lv_color_hex(0x93C5FD));
+            32, FONT_10, ble_conn ? C_MINT : C_MUTED);
 
         MakeButton(
-            card, "TUTUP", rx, 168, rw, 32, lv_color_hex(0x0284C7), lv_color_hex(0x38BDF8),
-            lv_color_white(), FONT_12,
+            card, "TUTUP", rx, 168, rw, 32, C_CYAN, C_CYAN, C_BG, FONT_12,
             [](lv_event_t* e) {
                 auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
                 if (self) {
@@ -662,7 +664,7 @@ static void OnScanWifiBtn(lv_event_t* event) {
 
 void NovaDisplay::BuildWifi() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "WI-FI & JARINGAN");
+    MakeHeader(root, "Wi-Fi & Jaringan");
 
     esp_netif_ip_info_t ip_info;
     esp_netif_t* sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
@@ -718,8 +720,8 @@ void NovaDisplay::BuildWifi() {
             this);
 
         MakeButton(
-            root, "LUPAKAN", 10, 118, 70, 26, C_PANEL, lv_color_hex(0xEF4444),
-            lv_color_hex(0xEF4444), FONT_10,
+            root, "LUPAKAN", 10, 118, 70, 26, C_PANEL, C_RED,
+            C_RED, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -730,8 +732,8 @@ void NovaDisplay::BuildWifi() {
             this);
 
         MakeButton(
-            root, "HOTSPOT", 84, 118, 72, 26, C_PANEL, lv_color_hex(0x38BDF8),
-            lv_color_hex(0x38BDF8), FONT_10,
+            root, "HOTSPOT", 84, 118, 72, 26, C_PANEL, C_CYAN,
+            C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -828,9 +830,9 @@ void NovaDisplay::BuildWifi() {
                 MakeLabel(scard, details.c_str(), 44, 25, 160, 18, FONT_10, C_CYAN);
         } else {
             wifi_status_label_ = MakeLabel(scard, "Menghubungkan kembali...", 44, 25, 160, 18,
-                                           FONT_10, lv_color_hex(0xF59E0B));
+                                           FONT_10, C_AMBER);
         }
-        lv_label_set_long_mode(wifi_status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(wifi_status_label_, LV_LABEL_LONG_DOT);
 
         const char* scan_txt = (scan_state_ == 0) ? "MEMINDAI..." : "PINDAI";
         MakeButton(root, scan_txt, 12, 92, 102, 26, C_CYAN, C_CYAN, C_BG, FONT_10, OnScanWifiBtn,
@@ -847,8 +849,8 @@ void NovaDisplay::BuildWifi() {
             this);
 
         MakeButton(
-            root, "LUPAKAN", 12, 122, 102, 26, C_PANEL, lv_color_hex(0xEF4444),
-            lv_color_hex(0xEF4444), FONT_10,
+            root, "LUPAKAN", 12, 122, 102, 26, C_PANEL, C_RED,
+            C_RED, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -859,8 +861,8 @@ void NovaDisplay::BuildWifi() {
             this);
 
         MakeButton(
-            root, "HOTSPOT", 126, 122, 102, 26, C_PANEL, lv_color_hex(0x38BDF8),
-            lv_color_hex(0x38BDF8), FONT_10,
+            root, "HOTSPOT", 126, 122, 102, 26, C_PANEL, C_CYAN,
+            C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;

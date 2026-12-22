@@ -215,7 +215,7 @@ void NovaDisplay::ShowRebootModal() {
 
 void NovaDisplay::BuildSystem() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "INFORMASI SISTEM");
+    MakeHeader(root, "Info Sistem");
 
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
@@ -431,7 +431,7 @@ void NovaDisplay::BuildChronos() {
 
 void NovaDisplay::BuildPinLab() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "PIN LAB & DIAGNOSTIK");
+    MakeHeader(root, "Diagnostik Pin");
 
     int lvl = 0, mv = 0, raw = 0;
     bool chg = false;

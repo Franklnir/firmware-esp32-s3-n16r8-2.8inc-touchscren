@@ -60,25 +60,26 @@ void NovaDisplay::SettingsRow(lv_obj_t* root, int y, const char* name, const cha
                               IconKind icon, lv_color_t accent, Page target) {
     lv_obj_t* row = lv_btn_create(root);
     lv_obj_set_pos(row, 12, y);
-    lv_obj_set_size(row, 216, 42);
+    lv_obj_set_size(row, 216, 44);
     StyleButton(row, C_PANEL, C_BORDER, 10);
     lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN);
-    MakeIcon(row, icon, 10, 11, accent, 18);
-    lv_obj_t* title = MakeLabel(row, name, 36, 5, 152, 16, FONT_12, C_TEXT);
-    lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_obj_t* sub = MakeLabel(row, detail, 36, 22, 152, 14, FONT_10, C_MUTED);
-    lv_label_set_long_mode(sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    MakeLabel(row, ">", 194, 12, 14, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_CHAIN);
+    MakeIcon(row, icon, 8, 9, accent, 26);
+    lv_obj_t* title = MakeLabel(row, name, 42, 6, 148, 16, FONT_12, C_TEXT);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    lv_obj_t* sub = MakeLabel(row, detail, 42, 24, 148, 14, FONT_10, C_MUTED);
+    lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+    MakeLabel(row, ">", 194, 13, 14, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_user_data(row, (void*)(intptr_t)target);
     lv_obj_add_event_cb(row, OnNavClicked, LV_EVENT_CLICKED, this);
 }
 
 void NovaDisplay::BuildSettings() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "PENGATURAN");
+    MakeHeader(root, "Pengaturan");
 
     if (width_ > 240) {
-        // === RESPONSIVE LANDSCAPE 2-COLUMN SETTINGS (100% Fit On 1 Screen - No Scroll) ===
+        // === RESPONSIVE LANDSCAPE 2-COLUMN SETTINGS ===
         struct SettingItem {
             const char* name;
             const char* detail;
@@ -88,18 +89,18 @@ void NovaDisplay::BuildSettings() {
         };
 
         static const SettingItem kLeftItems[] = {
-            {"Tampilan", "Kecerahan layar", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY},
+            {"Tampilan", "Kecerahan & tema", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY},
             {"Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI},
             {"Audio & suara", "Volume, haptik", ICON_AUDIO, C_AMBER, PAGE_AUDIO},
-            {"Notif Bayar", "Overlay nominal masuk", ICON_CHAT, C_MINT, PAGE_PAYMENT_NOTIF},
-            {"Jangan Ganggu", "Jadwal & bisu malam", ICON_TIMER, C_VIOLET, PAGE_DND}};
+            {"Notif Bayar", "Overlay nominal", ICON_CHAT, C_MINT, PAGE_PAYMENT_NOTIF},
+            {"Jangan Ganggu", "Jadwal bisu malam", ICON_TIMER, C_VIOLET, PAGE_DND}};
 
         static const SettingItem kRightItems[] = {
-            {"LED RGB", "Kecerahan & mode LED", ICON_BRIGHTNESS, C_CYAN, PAGE_LED},
-            {"Baterai & daya", "Status ADC TP4054", ICON_BATTERY, C_MINT, PAGE_BATTERY},
+            {"LED RGB", "Kecerahan & mode", ICON_BRIGHTNESS, C_CYAN, PAGE_LED},
+            {"Baterai & daya", "Status TP4054", ICON_BATTERY, C_MINT, PAGE_BATTERY},
             {"Penyimpanan", "MicroSD & flash", ICON_FILES, C_VIOLET, PAGE_FILES},
-            {"Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN, PAGE_REGION},
-            {"Informasi sistem", "Chip ESP32-S3", ICON_CHIP, C_VIOLET, PAGE_SYSTEM}};
+            {"Bahasa & zona", "Indonesia / WIB", ICON_REGION, C_CYAN, PAGE_REGION},
+            {"Info sistem", "Chip ESP32-S3", ICON_CHIP, C_VIOLET, PAGE_SYSTEM}};
 
         lv_obj_t* list = lv_obj_create(root);
         lv_obj_set_pos(list, 0, 34);
@@ -115,14 +116,15 @@ void NovaDisplay::BuildSettings() {
             lv_obj_t* row = lv_btn_create(list);
             lv_obj_set_pos(row, x, y);
             lv_obj_set_size(row, w, h);
-            StyleButton(row, C_PANEL, C_BORDER, 8);
+            StyleButton(row, C_PANEL, C_BORDER, 10);
             lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN);
-            MakeIcon(row, it.icon, 7, 10, it.accent, 18);
-            lv_obj_t* title = MakeLabel(row, it.name, 30, 4, w - 46, 16, FONT_12, C_TEXT);
-            lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            lv_obj_t* sub = MakeLabel(row, it.detail, 30, 21, w - 46, 14, FONT_10, C_MUTED);
-            lv_label_set_long_mode(sub, LV_LABEL_LONG_SCROLL_CIRCULAR);
-            MakeLabel(row, ">", w - 16, 11, 12, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
+            lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_CHAIN);
+            MakeIcon(row, it.icon, 6, 8, it.accent, 24);
+            lv_obj_t* title = MakeLabel(row, it.name, 35, 5, w - 49, 16, FONT_12, C_TEXT);
+            lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+            lv_obj_t* sub = MakeLabel(row, it.detail, 35, 22, w - 49, 14, FONT_10, C_MUTED);
+            lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+            MakeLabel(row, ">", w - 15, 11, 12, 18, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
             lv_obj_set_user_data(row, (void*)(intptr_t)it.target);
             lv_obj_add_event_cb(row, OnNavClicked, LV_EVENT_CLICKED, this);
         };
@@ -133,7 +135,7 @@ void NovaDisplay::BuildSettings() {
             make_col_row(164, y, 146, 40, kRightItems[i]);
         }
     } else {
-        // === PORTRAIT LAYOUT (240x320) ===
+        // === PORTRAIT GROUPED SETTINGS (240x320) ===
         lv_obj_t* list = lv_obj_create(root);
         lv_obj_set_pos(list, (width_ > 240 ? (width_ - 240) / 2 : 0), 36);
         lv_obj_set_size(list, 240, height_ - 67);
@@ -144,35 +146,56 @@ void NovaDisplay::BuildSettings() {
         lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
         lv_obj_set_scroll_dir(list, LV_DIR_VER);
 
-        MakeLabel(list, "PREFERENSI PERANGKAT", 14, 4, 212, 16, FONT_12, C_MUTED);
+        int y = 4;
+        MakeLabel(list, "TAMPILAN & KONEKSI", 14, y, 212, 14, FONT_10, C_MUTED);
+        y += 18;
+        SettingsRow(list, y, "Tampilan", "Kecerahan & tema", ICON_BRIGHTNESS, C_AMBER, PAGE_DISPLAY);
+        y += 50;
+        SettingsRow(list, y, "Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI);
+        y += 50;
+        SettingsRow(list, y, "Audio & suara", "Volume, mute, haptik", ICON_AUDIO, C_AMBER, PAGE_AUDIO);
+        y += 58;
 
-        SettingsRow(list, 24, "Tampilan", "Kecerahan layar", ICON_BRIGHTNESS, C_AMBER,
-                    PAGE_DISPLAY);
-        SettingsRow(list, 72, "Jaringan", "Wi-Fi & koneksi", ICON_WIFI, C_CYAN, PAGE_WIFI);
-        SettingsRow(list, 120, "Audio & suara", "Volume, mute, haptik", ICON_AUDIO, C_AMBER,
-                    PAGE_AUDIO);
-        SettingsRow(list, 168, "Notif Pembayaran", "Overlay fokus nominal", ICON_CHAT, C_MINT,
+        MakeLabel(list, "NOTIFIKASI & LAMPU", 14, y, 212, 14, FONT_10, C_MUTED);
+        y += 18;
+        SettingsRow(list, y, "Notif Pembayaran", "Overlay fokus nominal", ICON_CHAT, C_MINT,
                     PAGE_PAYMENT_NOTIF);
-        SettingsRow(list, 216, "Jangan Ganggu", "Jadwal DND & bisu malam", ICON_TIMER, C_VIOLET,
+        y += 50;
+        SettingsRow(list, y, "Jangan Ganggu", "Jadwal DND & bisu malam", ICON_TIMER, C_VIOLET,
                     PAGE_DND);
-        SettingsRow(list, 264, "LED RGB", "Kecerahan & mode lampu", ICON_BRIGHTNESS, C_CYAN,
-                    PAGE_LED);
-        SettingsRow(list, 312, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET,
-                    PAGE_FILES);
-        SettingsRow(list, 360, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
+        y += 50;
+        SettingsRow(list, y, "LED RGB", "Kecerahan & mode lampu", ICON_BRIGHTNESS, C_CYAN, PAGE_LED);
+        y += 58;
+
+        MakeLabel(list, "PERANGKAT & SISTEM", 14, y, 212, 14, FONT_10, C_MUTED);
+        y += 18;
+        SettingsRow(list, y, "Penyimpanan", "Flash & sistem berkas", ICON_FILES, C_VIOLET, PAGE_FILES);
+        y += 50;
+        SettingsRow(list, y, "Baterai & daya", "Pembacaan ADC & status", ICON_BATTERY, C_MINT,
                     PAGE_BATTERY);
-        SettingsRow(list, 408, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN,
-                    PAGE_REGION);
-        SettingsRow(list, 456, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET,
-                    PAGE_SYSTEM);
+        y += 50;
+        SettingsRow(list, y, "Bahasa & wilayah", "Indonesia / WIB", ICON_REGION, C_CYAN, PAGE_REGION);
+        y += 50;
+        SettingsRow(list, y, "Informasi sistem", "Chip & memori", ICON_CHIP, C_VIOLET, PAGE_SYSTEM);
     }
 
     MakeBottomNav(root, PAGE_SETTINGS);
 }
 
+static void StyleThemeSwitch(lv_obj_t* sw) {
+    if (!sw) return;
+    lv_obj_set_style_bg_color(sw, C_PANEL_2, LV_PART_MAIN);
+    lv_obj_set_style_border_color(sw, C_BORDER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(sw, 1, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(
+        sw, C_CYAN, (lv_style_selector_t)((uint32_t)LV_PART_INDICATOR | (uint32_t)LV_STATE_CHECKED));
+    lv_obj_set_style_bg_color(sw, C_TEXT, LV_PART_KNOB);
+    lv_obj_add_flag(sw, LV_OBJ_FLAG_SCROLL_CHAIN);
+}
+
 void NovaDisplay::BuildPaymentNotif() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "NOTIF PEMBAYARAN");
+    MakeHeader(root, "Notif Pembayaran");
 
     Settings prefs("nova", false);
     bool pay_focus = prefs.GetInt("pay_focus", 1) != 0;
@@ -196,6 +219,7 @@ void NovaDisplay::BuildPaymentNotif() {
     lv_obj_t* d1 = MakeLabel(c1, "Overlay gelap + nominal besar", 12, 28, 144, 30, FONT_10, C_MUTED);
     lv_label_set_long_mode(d1, LV_LABEL_LONG_WRAP);
     lv_obj_t* sw1 = lv_switch_create(c1);
+    StyleThemeSwitch(sw1);
     lv_obj_set_size(sw1, 46, 24);
     lv_obj_set_pos(sw1, 160, 22);
     if (pay_focus) lv_obj_add_state(sw1, LV_STATE_CHECKED);
@@ -211,6 +235,7 @@ void NovaDisplay::BuildPaymentNotif() {
     MakeLabel(c2, "Tutup Otomatis (6 dtk)", 12, 8, 146, 18, FONT_12, C_TEXT);
     MakeLabel(c2, "Mati = tutup manual", 12, 28, 144, 18, FONT_10, C_MUTED);
     lv_obj_t* sw2 = lv_switch_create(c2);
+    StyleThemeSwitch(sw2);
     lv_obj_set_size(sw2, 46, 24);
     lv_obj_set_pos(sw2, 160, 16);
     if (auto_close) lv_obj_add_state(sw2, LV_STATE_CHECKED);
@@ -226,6 +251,7 @@ void NovaDisplay::BuildPaymentNotif() {
     MakeLabel(c3, "Suara Sebut Nominal", 12, 8, 146, 18, FONT_12, C_TEXT);
     MakeLabel(c3, "Sebutkan jumlah uang masuk", 12, 28, 144, 18, FONT_10, C_MUTED);
     lv_obj_t* sw3 = lv_switch_create(c3);
+    StyleThemeSwitch(sw3);
     lv_obj_set_size(sw3, 46, 24);
     lv_obj_set_pos(sw3, 160, 16);
     if (pay_voice) lv_obj_add_state(sw3, LV_STATE_CHECKED);
@@ -241,6 +267,7 @@ void NovaDisplay::BuildPaymentNotif() {
     MakeLabel(c4, "Volume Suara 100%", 12, 8, 146, 18, FONT_12, C_TEXT);
     MakeLabel(c4, "Mati = ikut volume sistem", 12, 28, 144, 18, FONT_10, C_MUTED);
     lv_obj_t* sw4 = lv_switch_create(c4);
+    StyleThemeSwitch(sw4);
     lv_obj_set_size(sw4, 46, 24);
     lv_obj_set_pos(sw4, 160, 16);
     if (pay_max_vol) lv_obj_add_state(sw4, LV_STATE_CHECKED);
@@ -300,7 +327,7 @@ void NovaDisplay::BuildPaymentNotif() {
 
 void NovaDisplay::BuildDnd() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "JANGAN GANGGU");
+    MakeHeader(root, "Jangan Ganggu");
 
     Settings prefs("nova", false);
     bool dnd_en = prefs.GetInt("dnd_en", 0) != 0;
@@ -323,6 +350,7 @@ void NovaDisplay::BuildDnd() {
     lv_obj_t* d1 = MakeLabel(c1, "Bisukan notif, haptik & matikan LED", 12, 30, 144, 28, FONT_10, C_MUTED);
     lv_label_set_long_mode(d1, LV_LABEL_LONG_WRAP);
     lv_obj_t* sw1 = lv_switch_create(c1);
+    StyleThemeSwitch(sw1);
     lv_obj_set_size(sw1, 46, 24);
     lv_obj_set_pos(sw1, 160, 22);
     if (dnd_en) lv_obj_add_state(sw1, LV_STATE_CHECKED);
@@ -341,6 +369,7 @@ void NovaDisplay::BuildDnd() {
     MakeLabel(c2, "Jadwal Jam Malam", 12, 10, 144, 18, FONT_12, C_TEXT);
     MakeLabel(c2, "Aktif otomatis sesuai jam tidur", 12, 30, 144, 20, FONT_10, C_MUTED);
     lv_obj_t* sw2 = lv_switch_create(c2);
+    StyleThemeSwitch(sw2);
     lv_obj_set_size(sw2, 46, 24);
     lv_obj_set_pos(sw2, 160, 20);
     if (dnd_sched) lv_obj_add_state(sw2, LV_STATE_CHECKED);
@@ -412,6 +441,7 @@ void NovaDisplay::BuildLedControl() {
         lv_obj_t* c = MakePanel(list, 12, y, 216, 46, C_PANEL, C_BORDER, 10);
         MakeLabel(c, title, 12, 13, 142, 18, FONT_12, C_TEXT);
         lv_obj_t* sw = lv_switch_create(c);
+        StyleThemeSwitch(sw);
         lv_obj_set_size(sw, 44, 22);
         lv_obj_set_pos(sw, 162, 12);
         if (val) lv_obj_add_state(sw, LV_STATE_CHECKED);
@@ -515,7 +545,7 @@ void NovaDisplay::BuildLedControl() {
 
 void NovaDisplay::BuildDisplay() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "TAMPILAN");
+    MakeHeader(root, "Tampilan");
 
     const auto* cur_bg = GetCurrentSyncedBg();
     const auto* cur_tc = GetCurrentSyncedTextColor();
@@ -630,7 +660,10 @@ void NovaDisplay::BuildDisplay() {
                                  bool active, lv_event_cb_t cb, int val) {
         lv_color_t fill = active ? C_CYAN : C_PANEL;
         lv_color_t border = active ? ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : C_CYAN) : C_BORDER;
-        lv_color_t txt_col = active ? ((ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? lv_color_white() : C_BG) : C_TEXT;
+        bool white_active_txt = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM ||
+                                 ui_theme_mode_ == UI_THEME_CLEAN_LIGHT ||
+                                 ui_theme_mode_ == UI_THEME_CYBERPUNK);
+        lv_color_t txt_col = active ? (white_active_txt ? lv_color_white() : C_BG) : C_TEXT;
         lv_obj_t* btn = MakeButton(p, label, x, y, w, h, fill, border, txt_col, FONT_10, cb, this);
         lv_obj_set_user_data(btn, (void*)(intptr_t)val);
         lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
@@ -641,12 +674,16 @@ void NovaDisplay::BuildDisplay() {
         return btn;
     };
 
-    int box_r_land = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
-                     : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
-                                                               : 6;
-    int box_r_port = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 0
-                     : (ui_theme_mode_ == UI_THEME_EPAPER)     ? 2
-                                                               : 8;
+    int box_r_land = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM || ui_theme_mode_ == UI_THEME_TERMINAL) ? 0
+                     : IsEpaperTheme(ui_theme_mode_)                                                  ? 2
+                     : (ui_theme_mode_ == UI_THEME_CYBERPUNK)                                          ? 3
+                     : (ui_theme_mode_ == UI_THEME_CLEAN_LIGHT || ui_theme_mode_ == UI_THEME_COFFEE)   ? 10
+                                                                                                       : 6;
+    int box_r_port = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM || ui_theme_mode_ == UI_THEME_TERMINAL) ? 0
+                     : IsEpaperTheme(ui_theme_mode_)                                                  ? 2
+                     : (ui_theme_mode_ == UI_THEME_CYBERPUNK)                                          ? 3
+                     : (ui_theme_mode_ == UI_THEME_CLEAN_LIGHT || ui_theme_mode_ == UI_THEME_COFFEE)   ? 10
+                                                                                                       : 8;
     int box_bw = (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 2 : 1;
 
     if (width_ > 240) {
@@ -714,22 +751,46 @@ void NovaDisplay::BuildDisplay() {
         lv_obj_set_scrollbar_mode(right_list, LV_SCROLLBAR_MODE_ACTIVE);
         lv_obj_set_scroll_dir(right_list, LV_DIR_VER);
 
-        // 0. Theme Mode Selector (Kustom / E-Paper / NeoBrutalism / Glassmorphism)
-        MakeLabel(right_list, "TEMA TAMPILAN", 2, 2, 148, 14, FONT_10, C_MUTED);
-        make_level_button(right_list, "KUSTOM", 2, 18, 72, 24, ui_theme_mode_ == UI_THEME_CUSTOM,
+        // 0. Theme Mode Selector (12 Modes: Kustom + 3 E-Paper + 8 Presets)
+        MakeLabel(right_list, "TEMA TAMPILAN (12 MODE)", 2, 2, 148, 14, FONT_10, C_MUTED);
+        make_level_button(right_list, "KUSTOM", 2, 18, 72, 22, ui_theme_mode_ == UI_THEME_CUSTOM,
                           on_theme_mode_click, UI_THEME_CUSTOM);
-        make_level_button(right_list, "E-PAPER", 78, 18, 72, 24, ui_theme_mode_ == UI_THEME_EPAPER,
+        make_level_button(right_list, "EPAPER 1", 78, 18, 72, 22, ui_theme_mode_ == UI_THEME_EPAPER,
                           on_theme_mode_click, UI_THEME_EPAPER);
-        make_level_button(right_list, "NEOBRUTAL", 2, 46, 72, 24,
+        make_level_button(right_list, "EPAPER ORG", 2, 44, 72, 22,
+                          ui_theme_mode_ == UI_THEME_EPAPER_ORANGE, on_theme_mode_click,
+                          UI_THEME_EPAPER_ORANGE);
+        make_level_button(right_list, "EPAPER MT", 78, 44, 72, 22,
+                          ui_theme_mode_ == UI_THEME_EPAPER_MATCHA, on_theme_mode_click,
+                          UI_THEME_EPAPER_MATCHA);
+        make_level_button(right_list, "NEOBRUTAL", 2, 70, 72, 22,
                           ui_theme_mode_ == UI_THEME_NEOBRUTALISM, on_theme_mode_click,
                           UI_THEME_NEOBRUTALISM);
-        make_level_button(right_list, "GLASS", 78, 46, 72, 24, ui_theme_mode_ == UI_THEME_GLASS,
+        make_level_button(right_list, "GLASS", 78, 70, 72, 22, ui_theme_mode_ == UI_THEME_GLASS,
                           on_theme_mode_click, UI_THEME_GLASS);
+        make_level_button(right_list, "LIGHT", 2, 96, 72, 22,
+                          ui_theme_mode_ == UI_THEME_CLEAN_LIGHT, on_theme_mode_click,
+                          UI_THEME_CLEAN_LIGHT);
+        make_level_button(right_list, "AMOLED", 78, 96, 72, 22,
+                          ui_theme_mode_ == UI_THEME_AMOLED, on_theme_mode_click,
+                          UI_THEME_AMOLED);
+        make_level_button(right_list, "TERMINAL", 2, 122, 72, 22,
+                          ui_theme_mode_ == UI_THEME_TERMINAL, on_theme_mode_click,
+                          UI_THEME_TERMINAL);
+        make_level_button(right_list, "NORD", 78, 122, 72, 22,
+                          ui_theme_mode_ == UI_THEME_NORD, on_theme_mode_click,
+                          UI_THEME_NORD);
+        make_level_button(right_list, "CYBER", 2, 148, 72, 22,
+                          ui_theme_mode_ == UI_THEME_CYBERPUNK, on_theme_mode_click,
+                          UI_THEME_CYBERPUNK);
+        make_level_button(right_list, "COFFEE", 78, 148, 72, 22,
+                          ui_theme_mode_ == UI_THEME_COFFEE, on_theme_mode_click,
+                          UI_THEME_COFFEE);
         MakeLabel(right_list,
                   theme_locked ? "Kustomisasi terkunci" : "Mode kustom aktif",
-                  2, 74, 148, 14, FONT_10, theme_locked ? C_RED : C_MINT);
+                  2, 174, 148, 14, FONT_10, theme_locked ? C_RED : C_MINT);
 
-        constexpr int kLandOff = 92;
+        constexpr int kLandOff = 192;
         uint32_t land_lock_start = lv_obj_get_child_cnt(right_list);
 
         // 1. Theme Accent Colors
@@ -868,7 +929,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 RGB LATAR", 2, 94 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "RGB Latar", 2, 94 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -955,7 +1016,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 RGB TEKS", 2, 166 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "RGB Teks", 2, 166 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1077,7 +1138,7 @@ void NovaDisplay::BuildDisplay() {
         }
 
         MakeButton(
-            right_list, "🎨 POPUP PALET HEADER", 2, 402 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            right_list, "Palet Ikon Header", 2, 402 + kLandOff, 148, 22, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1206,23 +1267,47 @@ void NovaDisplay::BuildDisplay() {
             },
             this);
 
-        // Section 0: Theme Mode Selector (right below Brightness)
-        MakeLabel(list, "TEMA TAMPILAN", 14, 172, 212, 14, FONT_10, C_MUTED);
-        make_level_button(list, "KUSTOM", 12, 188, 104, 30, ui_theme_mode_ == UI_THEME_CUSTOM,
+        // Section 0: Theme Mode Selector (right below Brightness — 12 Modes)
+        MakeLabel(list, "TEMA TAMPILAN (12 MODE)", 14, 172, 212, 14, FONT_10, C_MUTED);
+        make_level_button(list, "KUSTOM", 12, 188, 104, 26, ui_theme_mode_ == UI_THEME_CUSTOM,
                           on_theme_mode_click, UI_THEME_CUSTOM);
-        make_level_button(list, "E-PAPER", 124, 188, 104, 30, ui_theme_mode_ == UI_THEME_EPAPER,
+        make_level_button(list, "EPAPER KORAN", 124, 188, 104, 26, ui_theme_mode_ == UI_THEME_EPAPER,
                           on_theme_mode_click, UI_THEME_EPAPER);
-        make_level_button(list, "NEOBRUTALISM", 12, 224, 104, 30,
+        make_level_button(list, "EPAPER ORANGE", 12, 219, 104, 26,
+                          ui_theme_mode_ == UI_THEME_EPAPER_ORANGE, on_theme_mode_click,
+                          UI_THEME_EPAPER_ORANGE);
+        make_level_button(list, "EPAPER MATCHA", 124, 219, 104, 26,
+                          ui_theme_mode_ == UI_THEME_EPAPER_MATCHA, on_theme_mode_click,
+                          UI_THEME_EPAPER_MATCHA);
+        make_level_button(list, "NEOBRUTAL", 12, 250, 104, 26,
                           ui_theme_mode_ == UI_THEME_NEOBRUTALISM, on_theme_mode_click,
                           UI_THEME_NEOBRUTALISM);
-        make_level_button(list, "GLASSMORPHISM", 124, 224, 104, 30,
+        make_level_button(list, "GLASS", 124, 250, 104, 26,
                           ui_theme_mode_ == UI_THEME_GLASS, on_theme_mode_click,
                           UI_THEME_GLASS);
+        make_level_button(list, "CLEAN LIGHT", 12, 281, 104, 26,
+                          ui_theme_mode_ == UI_THEME_CLEAN_LIGHT, on_theme_mode_click,
+                          UI_THEME_CLEAN_LIGHT);
+        make_level_button(list, "AMOLED", 124, 281, 104, 26,
+                          ui_theme_mode_ == UI_THEME_AMOLED, on_theme_mode_click,
+                          UI_THEME_AMOLED);
+        make_level_button(list, "TERMINAL", 12, 312, 104, 26,
+                          ui_theme_mode_ == UI_THEME_TERMINAL, on_theme_mode_click,
+                          UI_THEME_TERMINAL);
+        make_level_button(list, "NORD FROST", 124, 312, 104, 26,
+                          ui_theme_mode_ == UI_THEME_NORD, on_theme_mode_click,
+                          UI_THEME_NORD);
+        make_level_button(list, "CYBERPUNK", 12, 343, 104, 26,
+                          ui_theme_mode_ == UI_THEME_CYBERPUNK, on_theme_mode_click,
+                          UI_THEME_CYBERPUNK);
+        make_level_button(list, "WARM COFFEE", 124, 343, 104, 26,
+                          ui_theme_mode_ == UI_THEME_COFFEE, on_theme_mode_click,
+                          UI_THEME_COFFEE);
         MakeLabel(list,
                   theme_locked ? "Kustomisasi warna dikunci tema" : "Mode Kustom aktif: bebas atur warna",
-                  14, 258, 212, 14, FONT_10, theme_locked ? C_RED : C_MINT);
+                  14, 373, 212, 14, FONT_10, theme_locked ? C_RED : C_MINT);
 
-        constexpr int kPortOff = 108;
+        constexpr int kPortOff = 223;
         uint32_t port_lock_start = lv_obj_get_child_cnt(list);
 
         // Section 1: Synchronized Theme Accent Colors (10 Themes)
@@ -1366,7 +1451,7 @@ void NovaDisplay::BuildDisplay() {
 
         // Custom RGB Mixer Button for Background
         MakeButton(
-            list, "🎨 ATUR RGB LATAR SENDIRI", 12, 284 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "Atur RGB Latar Sendiri", 12, 284 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1461,7 +1546,7 @@ void NovaDisplay::BuildDisplay() {
 
         // Custom RGB Button for Text Color
         MakeButton(
-            list, "🎨 ATUR RGB TEKS SENDIRI", 12, 388 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "Atur RGB Teks Sendiri", 12, 388 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;
@@ -1586,7 +1671,7 @@ void NovaDisplay::BuildDisplay() {
 
         // Section 9: Header Color Modal Button (locked when preset) & Screen Rotation Button (always active)
         MakeButton(
-            list, "🎨 PALET POPUP IKON HEADER", 12, 708 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
+            list, "Palet Ikon Header", 12, 708 + kPortOff, 216, 28, C_PANEL, C_CYAN, C_CYAN, FONT_10,
             [](lv_event_t* e) {
                 if (lv_event_get_code(e) != LV_EVENT_CLICKED)
                     return;

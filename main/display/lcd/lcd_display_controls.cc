@@ -20,10 +20,10 @@ void LcdDisplay::CreateControlCenter() {
     uint32_t text_hex = eff.text_color;
     uint32_t accent_hex = eff.accent_color;
     int chip_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0
-                 : (eff.mode == UI_THEME_MODE_EPAPER)     ? 2
+                 : (IsEpaperThemeMode(eff.mode))     ? 2
                                                           : 6;
     int card_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0
-                 : (eff.mode == UI_THEME_MODE_EPAPER)     ? 2
+                 : (IsEpaperThemeMode(eff.mode))     ? 2
                                                           : 12;
     int card_bw = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1;
 
@@ -89,7 +89,7 @@ void LcdDisplay::CreateControlCenter() {
     cp_wifi_label_ = lv_label_create(wifi_chip);
     lv_label_set_text(cp_wifi_label_, MATERIAL_SYMBOLS_WIFI " Wi-Fi");
     lv_obj_set_style_text_color(cp_wifi_label_,
-                                (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex)
+                                (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex)
                                                                    : lv_color_hex(0x16A34A),
                                 0);
     lv_obj_center(cp_wifi_label_);
@@ -252,7 +252,7 @@ void LcdDisplay::CreateControlCenter() {
     lv_obj_t* br_icon = lv_label_create(br_card);
     lv_label_set_text(br_icon, MATERIAL_SYMBOLS_BRIGHTNESS_6);
     lv_obj_set_style_text_color(br_icon,
-                                (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex)
+                                (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex)
                                                                    : lv_color_hex(0xD97706),
                                 0);
 
@@ -529,7 +529,7 @@ void LcdDisplay::CreateDirectOverlays() {
     if (icon_font)
         lv_obj_set_style_text_font(br_icon2, icon_font, 0);
     lv_obj_set_style_text_color(br_icon2,
-                                (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex)
+                                (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex)
                                                                    : lv_color_hex(0xD97706),
                                 0);
 
@@ -821,7 +821,7 @@ void LcdDisplay::ShowRecentAppsModal() {
     uint32_t text_hex = eff.text_color;
     uint32_t muted_hex = eff.muted_color;
     int item_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0
-                 : (eff.mode == UI_THEME_MODE_EPAPER)     ? 2
+                 : (IsEpaperThemeMode(eff.mode))     ? 2
                                                           : 10;
     int item_bw = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 2 : 1;
 
@@ -899,15 +899,15 @@ void LcdDisplay::ShowRecentAppsModal() {
 
     const AppCardItem items[] = {
         {"Nova Mini OS", "Beranda & Dashboard HP", MATERIAL_SYMBOLS_HOME,
-         (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex) : lv_color_hex(0x00E5FF), 2},
+         (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex) : lv_color_hex(0x00E5FF), 2},
         {"Xiaozhi AI", "Asisten Suara [Sedang Aktif]", MATERIAL_SYMBOLS_ROBOT_2,
-         (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex) : lv_color_hex(0x10B981), 0},
+         (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex) : lv_color_hex(0x10B981), 0},
         {"Radio Streaming", "Stasiun Musik Online & Live", MATERIAL_SYMBOLS_HEADPHONES,
-         (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex) : lv_color_hex(0xEC4899), 2},
+         (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex) : lv_color_hex(0xEC4899), 2},
         {"Chronchi Watch", "Smartwatch & Kalender Pintar", MATERIAL_SYMBOLS_WATCH,
-         (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex) : lv_color_hex(0xF59E0B), 1},
+         (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex) : lv_color_hex(0xF59E0B), 1},
         {"Control Center", "Pengaturan Cepat, Kecerahan & Vol", MATERIAL_SYMBOLS_SETTINGS,
-         (eff.mode == UI_THEME_MODE_EPAPER) ? lv_color_hex(text_hex) : lv_color_hex(0xA855F7), 3}};
+         (IsEpaperThemeMode(eff.mode)) ? lv_color_hex(text_hex) : lv_color_hex(0xA855F7), 3}};
 
     const int total_items = sizeof(items) / sizeof(items[0]);
     for (int i = 0; i < total_items; ++i) {

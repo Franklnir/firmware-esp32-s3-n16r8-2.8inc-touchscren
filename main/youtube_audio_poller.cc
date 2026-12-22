@@ -165,19 +165,11 @@ void YouTubeAudioPoller::Start() {
     }
 
     if (task_stack_ != nullptr && task_buffer_ != nullptr) {
-#if CONFIG_IDF_TARGET_ESP32S3
-        task_handle_ = xTaskCreateStaticPinnedToCore([](void* arg) {
-            static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();
-            vTaskDelete(NULL);
-        }, "yt_poller", stack_size / sizeof(StackType_t), this, 2, task_stack_, task_buffer_, 1);
-        ESP_LOGI(TAG, "YouTubeAudioPoller started on Core 1 (PSRAM stack: 32KB)");
-#else
         task_handle_ = xTaskCreateStatic([](void* arg) {
             static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();
             vTaskDelete(NULL);
         }, "yt_poller", stack_size / sizeof(StackType_t), this, 2, task_stack_, task_buffer_);
         ESP_LOGI(TAG, "YouTubeAudioPoller started (PSRAM stack: 32KB)");
-#endif
     } else {
         xTaskCreate([](void* arg) {
             static_cast<YouTubeAudioPoller*>(arg)->TaskLoop();

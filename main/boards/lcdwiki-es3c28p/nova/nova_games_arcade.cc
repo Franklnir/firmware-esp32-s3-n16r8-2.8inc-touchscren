@@ -56,6 +56,8 @@ void NovaDisplay::SetPaddleX(float x) {
     }
 }
 
+static int s_brick_combo = 0;
+
 void NovaDisplay::BrickTick() {
     if (brick_state_ != BRICK_RUNNING)
         return;
@@ -94,6 +96,7 @@ void NovaDisplay::BrickTick() {
                 ball_vx_ = hit_offset * 0.18f;
                 if (fabsf(ball_vx_) < 0.6f)
                     ball_vx_ = (ball_vx_ >= 0) ? 1.5f : -1.5f;
+                s_brick_combo = 0;
                 PlaySound(SOUND_PADDLE_HIT);
             }
         }
@@ -118,9 +121,13 @@ void NovaDisplay::BrickTick() {
                 ball_y_ <= by + bh) {
                 bricks_[r][c] = false;
                 bricks_left_--;
-                brick_score_ += 10;
+                s_brick_combo = std::min(s_brick_combo + 1, 5);
+                brick_score_ += 10 * s_brick_combo;
                 ball_vy_ = -ball_vy_;
-                PlaySound(SOUND_BRICK_HIT);
+                if (fabsf(ball_vy_) < 4.2f) {
+                    ball_vy_ *= 1.015f;
+                }
+                PlaySound(s_brick_combo >= 2 ? SOUND_CAR_SCORE : SOUND_BRICK_HIT);
 
                 if (brick_objs_[r][c]) {
                     lv_obj_add_flag(brick_objs_[r][c], LV_OBJ_FLAG_HIDDEN);
@@ -150,6 +157,7 @@ after_bricks:
 
     // Ball miss bottom
     if (ball_y_ > arena_h) {
+        s_brick_combo = 0;
         brick_lives_--;
         PlaySound(SOUND_LOSE_BALL);
         if (brick_lives_ > 0) {
@@ -174,7 +182,11 @@ after_bricks:
 void NovaDisplay::UpdateBrickUI() {
     if (brick_score_lbl_) {
         char s[32];
-        snprintf(s, sizeof(s), "SKOR: %d", brick_score_);
+        if (s_brick_combo >= 2) {
+            snprintf(s, sizeof(s), "SKOR: %d x%d", brick_score_, s_brick_combo);
+        } else {
+            snprintf(s, sizeof(s), "SKOR: %d", brick_score_);
+        }
         lv_label_set_text(brick_score_lbl_, s);
     }
     if (brick_best_lbl_) {
@@ -185,7 +197,7 @@ void NovaDisplay::UpdateBrickUI() {
     if (brick_lives_lbl_) {
         std::string hearts = "";
         for (int i = 0; i < brick_lives_; ++i)
-            hearts += "♥";
+            hearts += "*";
         if (hearts.empty())
             hearts = "---";
         lv_label_set_text(brick_lives_lbl_, hearts.c_str());
@@ -253,7 +265,7 @@ void NovaDisplay::BuildBrick() {
         brick_best_lbl_ = MakeCenteredLabel(p2, "REKOR: 0", 0, 5, 98, 16, FONT_10, C_AMBER);
 
         lv_obj_t* p3 = MakePanel(root, 214, 96, 98, 26, C_PANEL, C_BORDER, 6);
-        brick_lives_lbl_ = MakeCenteredLabel(p3, "♥♥♥", 0, 5, 98, 16, FONT_10, C_RED);
+        brick_lives_lbl_ = MakeCenteredLabel(p3, "***", 0, 5, 98, 16, FONT_10, C_RED);
 
         MakeButton(
             root, "RESET", 214, 126, 98, 26, C_PANEL_2, C_BORDER, C_TEXT, FONT_10,
@@ -298,7 +310,7 @@ void NovaDisplay::BuildBrick() {
         brick_best_lbl_ = MakeCenteredLabel(p2, "REKOR: 0", 0, 5, 68, 15, FONT_10, C_AMBER);
 
         lv_obj_t* p3 = MakePanel(root, 154, 36, 42, 26, C_PANEL, C_BORDER, 8);
-        brick_lives_lbl_ = MakeCenteredLabel(p3, "♥♥♥", 0, 5, 42, 15, FONT_10, C_RED);
+        brick_lives_lbl_ = MakeCenteredLabel(p3, "***", 0, 5, 42, 15, FONT_10, C_RED);
 
         MakeButton(
             root, "RST", 200, 36, 30, 26, C_PANEL_2, C_BORDER, C_TEXT, FONT_10,
@@ -597,26 +609,26 @@ void NovaDisplay::CheckMineWin() {
 void NovaDisplay::UpdateMinesweeperUI() {
     if (mine_count_lbl_) {
         char buf[16];
-        snprintf(buf, sizeof(buf), "💣 %02d", mine_flags_left_);
+        snprintf(buf, sizeof(buf), "BOM %02d", mine_flags_left_);
         lv_label_set_text(mine_count_lbl_, buf);
     }
     if (mine_timer_lbl_) {
         char buf[16];
-        snprintf(buf, sizeof(buf), "⏱ %03d", std::min(mine_time_sec_, 999));
+        snprintf(buf, sizeof(buf), "%03ds", std::min(mine_time_sec_, 999));
         lv_label_set_text(mine_timer_lbl_, buf);
     }
     if (mine_face_lbl_) {
         if (mine_state_ == MINE_WON)
-            lv_label_set_text(mine_face_lbl_, "😎");
+            lv_label_set_text(mine_face_lbl_, "WIN");
         else if (mine_state_ == MINE_LOST)
-            lv_label_set_text(mine_face_lbl_, "😵");
+            lv_label_set_text(mine_face_lbl_, "X_X");
         else
-            lv_label_set_text(mine_face_lbl_, "🙂");
+            lv_label_set_text(mine_face_lbl_, ":)");
     }
     if (mine_mode_btn_) {
         lv_obj_t* lbl = lv_obj_get_child(mine_mode_btn_, 0);
         if (lbl) {
-            lv_label_set_text(lbl, mine_flag_mode_ ? "🚩 TANDAI" : "⛏ GALI");
+            lv_label_set_text(lbl, mine_flag_mode_ ? "TANDAI" : "GALI");
             lv_obj_set_style_text_color(lbl, mine_flag_mode_ ? C_RED : C_CYAN, LV_PART_MAIN);
         }
         lv_obj_set_style_border_color(mine_mode_btn_, mine_flag_mode_ ? C_RED : C_CYAN,
@@ -645,7 +657,7 @@ void NovaDisplay::UpdateMinesweeperUI() {
                 // Show exploded / unflagged mine
                 lv_obj_set_style_bg_color(btn, lv_color_hex(0x5A121A), LV_PART_MAIN);
                 lv_obj_set_style_border_color(btn, C_RED, LV_PART_MAIN);
-                lv_label_set_text(lbl, "💣");
+                lv_label_set_text(lbl, "*");
                 lv_obj_set_style_text_color(lbl, C_RED, LV_PART_MAIN);
             } else if (mine_revealed_[r][c]) {
                 lv_obj_set_style_bg_color(btn, lv_color_hex(0x0D1525), LV_PART_MAIN);
@@ -662,7 +674,7 @@ void NovaDisplay::UpdateMinesweeperUI() {
             } else if (mine_flagged_[r][c]) {
                 lv_obj_set_style_bg_color(btn, C_PANEL_2, LV_PART_MAIN);
                 lv_obj_set_style_border_color(btn, C_RED, LV_PART_MAIN);
-                lv_label_set_text(lbl, "🚩");
+                lv_label_set_text(lbl, "F");
                 lv_obj_set_style_text_color(lbl, C_RED, LV_PART_MAIN);
             } else {
                 // Covered cell
@@ -730,17 +742,17 @@ void NovaDisplay::BuildMinesweeper() {
 
         // Right sidebar (w=122, X=188, Y=36)
         lv_obj_t* p1 = MakePanel(root, 188, 36, 122, 28, C_PANEL, C_BORDER, 8);
-        mine_count_lbl_ = MakeCenteredLabel(p1, "💣 10", 0, 6, 122, 16, FONT_10, C_RED);
+        mine_count_lbl_ = MakeCenteredLabel(p1, "BOM 10", 0, 6, 122, 16, FONT_10, C_RED);
 
         lv_obj_t* p2 = MakePanel(root, 188, 68, 122, 28, C_PANEL, C_BORDER, 8);
-        mine_timer_lbl_ = MakeCenteredLabel(p2, "⏱ 000", 0, 6, 122, 16, FONT_10, C_AMBER);
+        mine_timer_lbl_ = MakeCenteredLabel(p2, "000s", 0, 6, 122, 16, FONT_10, C_AMBER);
 
         mine_mode_btn_ = lv_btn_create(root);
         lv_obj_set_pos(mine_mode_btn_, 188, 100);
         lv_obj_set_size(mine_mode_btn_, 122, 30);
         StyleButton(mine_mode_btn_, C_PANEL, C_CYAN, 8);
         lv_obj_t* m_lbl = lv_label_create(mine_mode_btn_);
-        lv_label_set_text(m_lbl, "⛏ GALI");
+        lv_label_set_text(m_lbl, "GALI");
         lv_obj_set_style_text_font(m_lbl, FONT_10, LV_PART_MAIN);
         lv_obj_set_style_text_color(m_lbl, C_CYAN, LV_PART_MAIN);
         lv_obj_center(m_lbl);
@@ -760,7 +772,7 @@ void NovaDisplay::BuildMinesweeper() {
         lv_obj_set_size(mine_face_btn_, 122, 30);
         StyleButton(mine_face_btn_, C_PANEL_2, C_BORDER, 8);
         mine_face_lbl_ =
-            MakeCenteredLabel(mine_face_btn_, "🙂 RESET", 0, 6, 122, 18, FONT_12, C_AMBER);
+            MakeCenteredLabel(mine_face_btn_, "ULANG", 0, 6, 122, 18, FONT_12, C_AMBER);
         lv_obj_add_event_cb(
             mine_face_btn_,
             [](lv_event_t* e) {
@@ -775,13 +787,13 @@ void NovaDisplay::BuildMinesweeper() {
         // === PORTRAIT LAYOUT (240x320) ===
         // Top status bar (Y=36, H=30)
         lv_obj_t* p1 = MakePanel(root, 10, 36, 54, 30, C_PANEL, C_BORDER, 8);
-        mine_count_lbl_ = MakeCenteredLabel(p1, "💣 10", 0, 7, 54, 16, FONT_10, C_RED);
+        mine_count_lbl_ = MakeCenteredLabel(p1, "BOM 10", 0, 7, 54, 16, FONT_10, C_RED);
 
         mine_face_btn_ = lv_btn_create(root);
         lv_obj_set_pos(mine_face_btn_, 68, 36);
         lv_obj_set_size(mine_face_btn_, 34, 30);
         StyleButton(mine_face_btn_, C_PANEL_2, C_BORDER, 8);
-        mine_face_lbl_ = MakeCenteredLabel(mine_face_btn_, "🙂", 0, 5, 34, 18, FONT_14, C_AMBER);
+        mine_face_lbl_ = MakeCenteredLabel(mine_face_btn_, ":)", 0, 5, 34, 18, FONT_14, C_AMBER);
         lv_obj_add_event_cb(
             mine_face_btn_,
             [](lv_event_t* e) {
@@ -794,14 +806,14 @@ void NovaDisplay::BuildMinesweeper() {
             LV_EVENT_CLICKED, this);
 
         lv_obj_t* p2 = MakePanel(root, 106, 36, 54, 30, C_PANEL, C_BORDER, 8);
-        mine_timer_lbl_ = MakeCenteredLabel(p2, "⏱ 000", 0, 7, 54, 16, FONT_10, C_AMBER);
+        mine_timer_lbl_ = MakeCenteredLabel(p2, "000s", 0, 7, 54, 16, FONT_10, C_AMBER);
 
         mine_mode_btn_ = lv_btn_create(root);
         lv_obj_set_pos(mine_mode_btn_, 164, 36);
         lv_obj_set_size(mine_mode_btn_, 66, 30);
         StyleButton(mine_mode_btn_, C_PANEL, C_CYAN, 8);
         lv_obj_t* m_lbl = lv_label_create(mine_mode_btn_);
-        lv_label_set_text(m_lbl, "⛏ GALI");
+        lv_label_set_text(m_lbl, "GALI");
         lv_obj_set_style_text_font(m_lbl, FONT_10, LV_PART_MAIN);
         lv_obj_set_style_text_color(m_lbl, C_CYAN, LV_PART_MAIN);
         lv_obj_center(m_lbl);

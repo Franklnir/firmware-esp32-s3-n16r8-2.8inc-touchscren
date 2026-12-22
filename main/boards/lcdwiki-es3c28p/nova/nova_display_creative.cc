@@ -279,7 +279,7 @@ static void SketchCanvasDrawLine(lv_obj_t* canvas, int buf_w, int buf_h, int x0,
 
 void NovaDisplay::BuildSketch() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "TOUCH SKETCHPAD", true);
+    MakeHeader(root, "Papan Gambar", true);
 
     bool is_land = (width_ > 240);
     int bar_y = is_land ? 34 : 36;
@@ -460,7 +460,16 @@ void NovaDisplay::BuildSketch() {
 // RESOURCE & TASK MONITOR (ESP32-S3 DASHBOARD)
 // ============================================================================
 
+static lv_obj_t* s_mon_bat_lbl_ = nullptr;
+
 void NovaDisplay::MonitorTick() {
+    if (GetCurrentPage() != PAGE_MONITOR) {
+        if (monitor_timer_) {
+            lv_timer_del(monitor_timer_);
+            monitor_timer_ = nullptr;
+        }
+        return;
+    }
     // 1. Uptime
     int64_t uptime_sec = esp_timer_get_time() / 1000000ULL;
     int up_h = (int)(uptime_sec / 3600);
@@ -468,6 +477,21 @@ void NovaDisplay::MonitorTick() {
     int up_s = (int)(uptime_sec % 60);
     if (mon_uptime_lbl_) {
         lv_label_set_text_fmt(mon_uptime_lbl_, "Uptime: %02d:%02d:%02d", up_h, up_m, up_s);
+    }
+
+    // 1b. Live Battery Health
+    if (s_mon_bat_lbl_ && lv_obj_is_valid(s_mon_bat_lbl_)) {
+        int blvl = 0, bmv = 0, braw = 0;
+        bool bchg = false;
+        if (callbacks_.get_battery && callbacks_.get_battery(blvl, bchg, bmv, braw)) {
+            lv_label_set_text_fmt(s_mon_bat_lbl_, "Baterai: %d%% (%.2fV) %s",
+                                  blvl, bmv / 1000.0f, bchg ? "[CHG]" : "");
+            lv_obj_set_style_text_color(s_mon_bat_lbl_,
+                                        bchg ? C_MINT : (blvl <= 20 ? C_RED : C_CYAN),
+                                        LV_PART_MAIN);
+        } else {
+            lv_label_set_text(s_mon_bat_lbl_, "Baterai: --%");
+        }
     }
 
     // 2. Chip Temperature
@@ -530,7 +554,7 @@ void NovaDisplay::MonitorTick() {
 
 void NovaDisplay::BuildMonitor() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "RESOURCE MONITOR", true);
+    MakeHeader(root, "Monitor Sistem", true);
 
     bool is_land = (width_ > 240);
 
@@ -544,18 +568,19 @@ void NovaDisplay::BuildMonitor() {
         MakeLabel(col1, "Suhu Chip:", 8, 44, 70, 14, FONT_10, C_MUTED);
         mon_temp_lbl_ = MakeLabel(col1, "-- C", 80, 44, 60, 14, FONT_12, C_MINT);
 
-        mon_uptime_lbl_ = MakeLabel(col1, "Uptime: 00:00:00", 8, 62, 132, 14, FONT_10, C_MUTED);
+        mon_uptime_lbl_ = MakeLabel(col1, "Uptime: 00:00:00", 8, 60, 132, 14, FONT_10, C_MUTED);
+        s_mon_bat_lbl_ = MakeLabel(col1, "Baterai: --%", 8, 76, 132, 14, FONT_10, C_CYAN);
 
-        MakeLabel(col1, "Internal SRAM (384KB)", 8, 86, 132, 14, FONT_10, C_TEXT);
+        MakeLabel(col1, "Internal SRAM (384KB)", 8, 96, 132, 14, FONT_10, C_TEXT);
         mon_sram_bar_ = lv_bar_create(col1);
-        lv_obj_set_pos(mon_sram_bar_, 8, 104);
+        lv_obj_set_pos(mon_sram_bar_, 8, 114);
         lv_obj_set_size(mon_sram_bar_, 132, 8);
         lv_obj_set_style_bg_color(mon_sram_bar_, C_PANEL_2, LV_PART_MAIN);
         lv_obj_set_style_bg_color(mon_sram_bar_, C_CYAN, LV_PART_INDICATOR);
         lv_obj_set_style_radius(mon_sram_bar_, 4, LV_PART_MAIN);
         lv_obj_set_style_radius(mon_sram_bar_, 4, LV_PART_INDICATOR);
 
-        mon_sram_lbl_ = MakeLabel(col1, "-- KB Sisa", 8, 116, 132, 14, FONT_10, C_MUTED);
+        mon_sram_lbl_ = MakeLabel(col1, "-- KB Sisa", 8, 126, 132, 14, FONT_10, C_MUTED);
 
         // Right Column: PSRAM & Network
         lv_obj_t* col2 = MakePanel(root, 164, 36, 148, 168, C_PANEL, C_BORDER, 8);
@@ -590,13 +615,14 @@ void NovaDisplay::BuildMonitor() {
             LV_EVENT_CLICKED, this);
     } else {
         // Portrait: Stacked Cards (width 224, centered x=8, Y=36..286)
-        // Card 1: SoC & Temp
-        lv_obj_t* c1 = MakePanel(root, 8, 36, 224, 60, C_PANEL, C_BORDER, 8);
-        MakeLabel(c1, "ESP32-S3 SoC (240MHz)", 8, 4, 140, 16, FONT_12, C_CYAN);
-        mon_uptime_lbl_ = MakeLabel(c1, "Uptime: 00:00:00", 8, 22, 140, 14, FONT_10, C_MUTED);
+        // Card 1: SoC, Temp & Battery
+        lv_obj_t* c1 = MakePanel(root, 8, 36, 224, 62, C_PANEL, C_BORDER, 8);
+        MakeLabel(c1, "ESP32-S3 SoC (240MHz)", 8, 4, 146, 16, FONT_12, C_CYAN);
+        mon_uptime_lbl_ = MakeLabel(c1, "Uptime: 00:00:00", 8, 22, 146, 14, FONT_10, C_MUTED);
+        s_mon_bat_lbl_ = MakeLabel(c1, "Baterai: --%", 8, 38, 146, 14, FONT_10, C_CYAN);
 
         MakeLabel(c1, "Suhu", 164, 4, 52, 14, FONT_10, C_MUTED);
-        mon_temp_lbl_ = MakeCenteredLabel(c1, "-- C", 154, 20, 62, 18, FONT_14, C_MINT);
+        mon_temp_lbl_ = MakeCenteredLabel(c1, "-- C", 154, 22, 62, 18, FONT_14, C_MINT);
 
         // Card 2: SRAM (384KB)
         lv_obj_t* c2 = MakePanel(root, 8, 100, 224, 54, C_PANEL, C_BORDER, 8);
@@ -638,7 +664,7 @@ void NovaDisplay::BuildMonitor() {
     monitor_timer_ = lv_timer_create([](lv_timer_t* t) {
         auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
         if (self) self->MonitorTick();
-    }, 1000, this);
+    }, 2000, this);
 
     MakeBottomNav(root, PAGE_APPS);
 }

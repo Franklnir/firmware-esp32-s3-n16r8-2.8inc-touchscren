@@ -22,7 +22,11 @@
                 "CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y",
                 "CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y",
                 "CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=20",
-                "CONFIG_ESP_PHY_MAX_TX_POWER=20"
+                "CONFIG_ESP_PHY_MAX_TX_POWER=20",
+                "CONFIG_LV_DEF_REFR_PERIOD=16",
+                "CONFIG_LV_DRAW_SW_SHADOW_CACHE_SIZE=20",
+                "CONFIG_COMPILER_OPTIMIZATION_SIZE=n",
+                "CONFIG_COMPILER_OPTIMIZATION_PERF=y"
             ]
         }
     ]

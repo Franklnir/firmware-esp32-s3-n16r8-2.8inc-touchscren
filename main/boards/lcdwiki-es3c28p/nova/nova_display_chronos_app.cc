@@ -49,11 +49,20 @@ static void ChronosRowStyle(lv_obj_t* row, int w, int h) {
 
 static void ChronosIcon(lv_obj_t* parent, const lv_image_dsc_t* icon, int x, int y, int target_px) {
     if (!icon) return;
+    const lv_image_dsc_t* cached = NovaGetScaledIconDsc(icon, target_px);
     lv_obj_t* img = lv_image_create(parent);
-    lv_image_set_src(img, icon);
-    lv_obj_set_size(img, target_px, target_px);
-    lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
-    lv_obj_set_pos(img, x, y);
+    lv_image_set_src(img, cached);
+    if (cached == icon &&
+        ((int)icon->header.w != target_px || (int)icon->header.h != target_px)) {
+        lv_obj_set_size(img, target_px, target_px);
+        lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
+        lv_image_set_antialias(img, false);
+    } else {
+        lv_image_set_scale(img, LV_SCALE_NONE);
+    }
+    int ox = x + (target_px - (int)cached->header.w) / 2;
+    int oy = y + (target_px - (int)cached->header.h) / 2;
+    lv_obj_set_pos(img, (cached != icon) ? ox : x, (cached != icon) ? oy : y);
 }
 
 lv_obj_t* NovaDisplay::ChronosRow(lv_obj_t* parent, int y, const lv_image_dsc_t* icon,
@@ -226,10 +235,11 @@ void NovaDisplay::BuildChronosClock() {
     lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
     analog_hour_line_ = analog_min_line_ = analog_sec_line_ = nullptr;
 
+    const bool is_land = (width_ > 240);
     const int host_w = 240;
-    const int host_h = (chronos_face_ == 1) ? 240 : (height_ >= 320 ? 288 : height_);
-    const int host_x = (width_ > host_w) ? (width_ - host_w) / 2 : 0;
-    const int host_y = (height_ > host_h) ? (height_ - host_h) / 2 : 0;
+    const int host_h = is_land ? 240 : ((chronos_face_ == 1) ? 240 : 280);
+    const int host_x = is_land ? 0 : (width_ - host_w) / 2;
+    const int host_y = is_land ? 0 : ((height_ > host_h + 20) ? (height_ - host_h - 18) / 2 : 0);
     lv_obj_t* host = lv_obj_create(root);
     lv_obj_set_pos(host, host_x, host_y);
     lv_obj_set_size(host, host_w, host_h);
@@ -240,6 +250,33 @@ void NovaDisplay::BuildChronosClock() {
     lv_obj_clear_flag(host, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
 
     official_watchface_host_ = MountOfficialWatchface(chronos_face_, host);
+
+    if (is_land) {
+        // Right utility rail on 2.8" Landscape (320x240) so screen has no dead black gap
+        lv_obj_t* rail = MakePanel(root, 242, 6, width_ - 248, height_ - 12, C_PANEL, C_BORDER, 10);
+        MakeCenteredLabel(rail, GetOfficialWatchfaceName(chronos_face_), 2, 10, width_ - 252, 26,
+                          FONT_10, ChronosAccent());
+        MakeButton(
+            rail, "TEMA", 6, height_ - 94, width_ - 260, 32, C_PANEL_2, C_BORDER, C_TEXT, FONT_10,
+            [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->NavigateTo(PAGE_WATCHFACES);
+            },
+            this);
+        MakeButton(
+            rail, "KEMBALI", 6, height_ - 54, width_ - 260, 34, C_CYAN, C_CYAN, C_BG, FONT_10,
+            [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->GoBack();
+            },
+            this);
+    } else {
+        // Subtle bottom gesture hint on 2.8" Portrait (240x320)
+        MakeCenteredLabel(root, "Geser atas / ketuk 2x utk kembali", 8, height_ - 18, width_ - 16,
+                          14, FONT_10, C_MUTED);
+    }
 
     static int32_t press_y = 0;
     static uint32_t last_tap_ms = 0;
@@ -314,7 +351,7 @@ void NovaDisplay::BuildChronosClock() {
 
 void NovaDisplay::BuildChronosApps() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "APPS");
+    MakeHeader(root, "Aplikasi");
     lv_obj_t* list = lv_obj_create(root);
     lv_obj_set_pos(list, (width_ - 240) / 2, 38);
     lv_obj_set_size(list, 240, height_ - 72);
@@ -377,7 +414,7 @@ void NovaDisplay::ApplyExtremePowerSave(bool enabled, bool persist) {
 void NovaDisplay::BuildChronosSettings() {
     Settings s("chronos", true);
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "SETTINGS");
+    MakeHeader(root, "Pengaturan");
     lv_obj_t* list = lv_obj_create(root);
     lv_obj_set_pos(list, (width_ > 240) ? (width_ - 240) / 2 : 0, 38);
     lv_obj_set_size(list, 240, height_ - 70);
@@ -514,7 +551,7 @@ const lv_image_dsc_t* NovaDisplay::ChronosAppIcon(const std::string& app, int ic
 
 void NovaDisplay::BuildChronosFiles() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "FILES");
+    MakeHeader(root, "Berkas");
     lv_obj_t* list = lv_obj_create(root);
     lv_obj_set_pos(list, 0, 38);
     lv_obj_set_size(list, 240, height_ - 60);
@@ -550,7 +587,7 @@ void NovaDisplay::BuildChronosFiles() {
 
 void NovaDisplay::BuildChronosInfo() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "APP INFO", true);
+    MakeHeader(root, "Info Aplikasi", true);
 
     esp_chip_info_t chip{};
     esp_chip_info(&chip);
@@ -607,7 +644,7 @@ void NovaDisplay::BuildChronosInfo() {
 
 void NovaDisplay::BuildChronosFaces() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "WATCHFACES");
+    MakeHeader(root, "Tema Jam");
 
     time_t now = time(nullptr);
     struct tm info;
@@ -619,65 +656,141 @@ void NovaDisplay::BuildChronosFaces() {
 
     int cur = (chronos_face_ >= 0 && chronos_face_ < 4) ? chronos_face_ : 0;
 
-    lv_obj_t* preview = lv_btn_create(root);
-    lv_obj_set_pos(preview, 20, 40);
-    lv_obj_set_size(preview, 200, 64);
-    StyleButton(preview, C_PANEL, ChronosAccent(), 10);
-    lv_obj_set_style_border_width(preview, 2, LV_PART_MAIN);
-    if (const lv_image_dsc_t* pimg = GetOfficialWatchfacePreview(cur)) {
-        lv_obj_t* p = lv_image_create(preview);
-        lv_image_set_src(p, pimg);
-        lv_obj_set_size(p, 48, 48);
-        lv_image_set_inner_align(p, LV_IMAGE_ALIGN_CONTAIN);
-        lv_obj_set_pos(p, 8, 8);
-    }
-    MakeLabel(preview, time_buf, 64, 6, 90, 30, &lv_font_montserrat_20, C_TEXT);
-    MakeLabel(preview, GetOfficialWatchfaceName(cur), 64, 41, 100, 16, FONT_10, ChronosAccent());
-    MakeLabel(preview, "LIHAT", 150, 24, 42, 16, FONT_10, C_MUTED, LV_TEXT_ALIGN_RIGHT);
-    lv_obj_add_event_cb(preview, [](lv_event_t* e) {
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) self->OpenChronos(0);
-    }, LV_EVENT_CLICKED, this);
-
-    struct Face { const char* name; int action; int face; lv_color_t color; };
+    struct Face { const char* name; const char* short_name; int action; int face; lv_color_t color; };
     const Face faces[] = {
-        {"FACE 174 (TECH)", CH_FACE_CYAN, 0, lv_color_hex(0x00E5FF)},
-        {"ANALOG 75_2", CH_FACE_ANALOG, 1, lv_color_hex(0xFFFFFF)},
-        {"FACE 1167 (CYBER)", CH_FACE_AMBER, 2, lv_color_hex(0xF59E0B)},
-        {"FACE 2151 (SPORT)", CH_FACE_MINT, 3, lv_color_hex(0x22C55E)},
+        {"FACE 174 (TECH)", "Tech 174", CH_FACE_CYAN, 0, C_CYAN},
+        {"ANALOG 75_2", "Analog 75", CH_FACE_ANALOG, 1, C_TEXT},
+        {"FACE 1167 (CYBER)", "Cyber 1167", CH_FACE_AMBER, 2, C_AMBER},
+        {"FACE 2151 (SPORT)", "Sport 2151", CH_FACE_MINT, 3, C_MINT},
     };
 
-    int y = 112;
-    for (const auto& f : faces) {
-        lv_obj_t* row = lv_btn_create(root);
-        lv_obj_set_pos(row, 20, y);
-        ChronosRowStyle(row, 200, 40);
-        if (f.face == chronos_face_) {
-            lv_obj_set_style_border_color(row, f.color, LV_PART_MAIN);
-            lv_obj_set_style_border_width(row, 2, LV_PART_MAIN);
+    auto on_face_click = [](lv_event_t* e) {
+        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+        auto* target = (lv_obj_t*)lv_event_get_current_target(e);
+        if (self && target) {
+            if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
+            self->ChronosHandleAction((int)(intptr_t)lv_obj_get_user_data(target));
         }
-        if (const lv_image_dsc_t* thumb = GetOfficialWatchfacePreview(f.face)) {
-            lv_obj_t* timg = lv_image_create(row);
-            lv_image_set_src(timg, thumb);
-            lv_obj_set_size(timg, 28, 28);
-            lv_image_set_inner_align(timg, LV_IMAGE_ALIGN_CONTAIN);
-            lv_obj_set_pos(timg, 6, 6);
+    };
+
+    if (width_ > 240) {
+        // === LANDSCAPE 2.8" (320x240): Left Preview Card + Right 4 Face Rows ===
+        lv_obj_t* preview = MakePanel(root, 10, 38, 134, 166, C_PANEL, ChronosAccent(), 12);
+        lv_obj_set_style_border_width(preview, 2, LV_PART_MAIN);
+        if (const lv_image_dsc_t* pimg = GetOfficialWatchfacePreview(cur)) {
+            lv_obj_t* p = lv_image_create(preview);
+            lv_image_set_src(p, pimg);
+            lv_obj_set_size(p, 64, 64);
+            lv_image_set_inner_align(p, LV_IMAGE_ALIGN_CONTAIN);
+            lv_obj_set_pos(p, 35, 8);
         }
-        MakeLabel(row, f.name, 40, 10, 150, 18, FONT_12, C_TEXT);
-        lv_obj_set_user_data(row, (void*)(intptr_t)f.action);
-        lv_obj_add_event_cb(row, [](lv_event_t* e) {
-            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-            auto* target = (lv_obj_t*)lv_event_get_target(e);
-            if (self && target) self->ChronosHandleAction((int)(intptr_t)lv_obj_get_user_data(target));
-        }, LV_EVENT_CLICKED, this);
-        y += 44;
+        MakeCenteredLabel(preview, time_buf, 6, 76, 122, 24, FONT_20, C_TEXT);
+        lv_obj_t* cur_lbl = MakeCenteredLabel(preview, GetOfficialWatchfaceName(cur), 6, 102, 122,
+                                              16, FONT_10, ChronosAccent());
+        lv_label_set_long_mode(cur_lbl, LV_LABEL_LONG_DOT);
+        MakeButton(
+            preview, "BUKA JAM", 10, 126, 114, 30, C_CYAN, C_CYAN, C_BG, FONT_12,
+            [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->OpenChronos(0);
+            },
+            this);
+
+        int y = 38;
+        for (const auto& f : faces) {
+            lv_obj_t* row = lv_btn_create(root);
+            lv_obj_set_pos(row, 152, y);
+            lv_obj_set_size(row, 158, 38);
+            StyleButton(row, C_PANEL, (f.face == chronos_face_) ? f.color : C_BORDER, 10);
+            if (f.face == chronos_face_) {
+                lv_obj_set_style_border_width(row, 2, LV_PART_MAIN);
+            }
+            if (const lv_image_dsc_t* thumb = GetOfficialWatchfacePreview(f.face)) {
+                lv_obj_t* timg = lv_image_create(row);
+                lv_image_set_src(timg, thumb);
+                lv_obj_set_size(timg, 26, 26);
+                lv_image_set_inner_align(timg, LV_IMAGE_ALIGN_CONTAIN);
+                lv_obj_set_pos(timg, 6, 6);
+                lv_obj_clear_flag(timg, LV_OBJ_FLAG_CLICKABLE);
+            }
+            lv_obj_t* flbl = MakeLabel(row, f.short_name, 38, 10, 112, 18, FONT_12,
+                                       (f.face == chronos_face_) ? f.color : C_TEXT);
+            lv_label_set_long_mode(flbl, LV_LABEL_LONG_DOT);
+            lv_obj_set_user_data(row, (void*)(intptr_t)f.action);
+            lv_obj_add_event_cb(row, on_face_click, LV_EVENT_CLICKED, this);
+            y += 42;
+        }
+    } else {
+        // === PORTRAIT 2.8" (240x320): Active Preview + 2x2 Watchface Grid ===
+        lv_obj_t* list = lv_obj_create(root);
+        lv_obj_set_pos(list, 0, 36);
+        lv_obj_set_size(list, 240, height_ - 67);
+        lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_border_width(list, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_all(list, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_bottom(list, 14, LV_PART_MAIN);
+        lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+        lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+        lv_obj_t* preview = MakePanel(list, 12, 4, 216, 66, C_PANEL, ChronosAccent(), 12);
+        lv_obj_set_style_border_width(preview, 2, LV_PART_MAIN);
+        if (const lv_image_dsc_t* pimg = GetOfficialWatchfacePreview(cur)) {
+            lv_obj_t* p = lv_image_create(preview);
+            lv_image_set_src(p, pimg);
+            lv_obj_set_size(p, 48, 48);
+            lv_image_set_inner_align(p, LV_IMAGE_ALIGN_CONTAIN);
+            lv_obj_set_pos(p, 8, 8);
+        }
+        MakeLabel(preview, time_buf, 64, 8, 84, 26, FONT_20, C_TEXT);
+        lv_obj_t* nm = MakeLabel(preview, GetOfficialWatchfaceName(cur), 64, 38, 84, 16, FONT_10,
+                                 ChronosAccent());
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+        MakeButton(
+            preview, "BUKA", 152, 17, 54, 30, C_CYAN, C_CYAN, C_BG, FONT_12,
+            [](lv_event_t* e) {
+                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self) self->OpenChronos(0);
+            },
+            this);
+
+        for (int i = 0; i < 4; ++i) {
+            const auto& f = faces[i];
+            int col = i % 2;
+            int row_idx = i / 2;
+            int cx = 12 + col * 112;
+            int cy = 78 + row_idx * 86;
+
+            lv_obj_t* card = lv_btn_create(list);
+            lv_obj_set_pos(card, cx, cy);
+            lv_obj_set_size(card, 104, 78);
+            StyleButton(card, C_PANEL, (f.face == chronos_face_) ? f.color : C_BORDER, 12);
+            if (f.face == chronos_face_) {
+                lv_obj_set_style_border_width(card, 2, LV_PART_MAIN);
+            }
+            if (const lv_image_dsc_t* thumb = GetOfficialWatchfacePreview(f.face)) {
+                lv_obj_t* timg = lv_image_create(card);
+                lv_image_set_src(timg, thumb);
+                lv_obj_set_size(timg, 42, 42);
+                lv_image_set_inner_align(timg, LV_IMAGE_ALIGN_CONTAIN);
+                lv_obj_set_pos(timg, 31, 6);
+                lv_obj_clear_flag(timg, LV_OBJ_FLAG_CLICKABLE);
+            }
+            lv_obj_t* flbl = MakeCenteredLabel(card, f.short_name, 4, 54, 96, 16, FONT_12,
+                                               (f.face == chronos_face_) ? f.color : C_TEXT);
+            lv_label_set_long_mode(flbl, LV_LABEL_LONG_DOT);
+            lv_obj_set_user_data(card, (void*)(intptr_t)f.action);
+            lv_obj_add_event_cb(card, on_face_click, LV_EVENT_CLICKED, this);
+        }
     }
     MakeBottomNav(root, PAGE_APPS);
 }
 
 void NovaDisplay::BuildChronosNavigation() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "NAVIGATION");
+    MakeHeader(root, "Navigasi");
 
     lv_obj_t* panel = lv_obj_create(root);
     lv_obj_set_size(panel, 240, 240);
@@ -720,7 +833,7 @@ void NovaDisplay::BuildChronosNavigation() {
 
 void NovaDisplay::BuildChronosQr() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "QR CODES");
+    MakeHeader(root, "Kode QR");
     bool connected = false;
     std::string ble_name = "Chronos";
     std::string ble_mac = "-";
@@ -771,7 +884,7 @@ void NovaDisplay::BuildChronosQr() {
     lv_image_set_src(qr, &qr_dsc);
     lv_obj_center(qr);
 
-    MakeLabel(root, connected ? "● Terhubung ke App Chronos" : "Scan QR di Chronos (Pair > QR)",
+    MakeLabel(root, connected ? "Terhubung ke Chronos" : "Scan QR di Chronos (Pair > QR)",
               14, 214, 212, 18, FONT_12, connected ? lv_color_hex(0x22C55E) : C_TEXT);
     char info[96];
     snprintf(info, sizeof(info), "%s  |  %s", ble_name.c_str(), ble_mac.c_str());
@@ -843,7 +956,7 @@ void NovaDisplay::BuildChronosCalendar() {
     }
 
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "KALENDER");
+    MakeHeader(root, "Kalender");
 
     static const char* kMonthsId[] = {
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -1044,7 +1157,7 @@ void NovaDisplay::ChronosTimerToggle() {
 
 void NovaDisplay::BuildChronosTimer() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "TIMER");
+    MakeHeader(root, "Timer");
 
     chronos_timer_lbl_ = MakeLabel(root, "00:00", 0, 54, 240, 60, &lv_font_montserrat_48, C_TEXT);
     lv_obj_set_style_text_align(chronos_timer_lbl_, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);

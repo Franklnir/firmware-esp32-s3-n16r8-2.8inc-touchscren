@@ -614,7 +614,7 @@ void NewGame() {
 
 void NovaDisplay::BuildChess() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "CHESS");
+    MakeHeader(root, "Catur");
 
     // Portrait-only game. Landscape gets an explicit unsupported message.
     if (width_ > height_) {

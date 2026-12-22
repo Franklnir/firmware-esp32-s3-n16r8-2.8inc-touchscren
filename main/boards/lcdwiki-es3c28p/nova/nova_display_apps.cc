@@ -196,7 +196,7 @@ void NovaDisplay::OnCalcKey(const std::string& key) {
 
 void NovaDisplay::BuildCalculator() {
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "KALKULATOR");
+    MakeHeader(root, "Kalkulator");
 
     bool is_land = (width_ > 240);
 
@@ -375,7 +375,7 @@ void NovaDisplay::BuildRadio() {
     }
 
     lv_obj_t* root = NewRoot();
-    MakeHeader(root, "RADIO STREAMING");
+    MakeHeader(root, "Radio Online");
 
     struct DirectRadioPreset {
         const char* title;

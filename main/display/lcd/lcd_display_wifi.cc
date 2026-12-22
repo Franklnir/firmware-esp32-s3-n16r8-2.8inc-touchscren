@@ -19,9 +19,9 @@ void LcdDisplay::CreateWifiModal() {
 
     const auto eff = GetEffectiveUiThemeColors(0x0B1220, 0x18181B, 0x2563EB, 0x38BDF8,
                                                header_icon_color_);
-    int w_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM) ? 0
-              : (eff.mode == UI_THEME_MODE_EPAPER)     ? 2
-                                                       : 6;
+    int w_r = (eff.mode == UI_THEME_MODE_NEOBRUTALISM || eff.mode == UI_THEME_MODE_TERMINAL) ? 0
+              : IsEpaperThemeMode(eff.mode)                                                  ? 2
+                                                                                             : 6;
 
     // 1. Semi-transparent Backdrop
     wifi_modal_backdrop_ = lv_obj_create(screen);
