@@ -195,6 +195,23 @@ void Es8311AudioCodec::SetOutputVolume(int volume) {
     AudioCodec::SetOutputVolume(volume);
 }
 
+void Es8311AudioCodec::SetOutputVolumeTransient(int volume) {
+    if (volume < 0) {
+        volume = 0;
+    }
+    if (volume > 100) {
+        volume = 100;
+    }
+    std::lock_guard<std::mutex> lock(data_if_mutex_);
+    output_volume_ = volume;
+    if (dev_ != nullptr) {
+        int ret = esp_codec_dev_set_out_vol(dev_, volume);
+        if (ret != ESP_CODEC_DEV_OK) {
+            ESP_LOGW(TAG, "Transient output volume set failed (%d)", ret);
+        }
+    }
+}
+
 void Es8311AudioCodec::EnableInput(bool enable) {
     std::lock_guard<std::mutex> lock(data_if_mutex_);
     if (codec_if_ == nullptr) {

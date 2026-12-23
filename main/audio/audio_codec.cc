@@ -322,6 +322,10 @@ void AudioCodec::SetOutputVolume(int volume) {
     }
 }
 
+void AudioCodec::SetOutputVolumeTransient(int volume) {
+    SetOutputVolume(volume);
+}
+
 void AudioCodec::SetInputGain(float gain) {
     input_gain_ = gain;
     ESP_LOGI(TAG, "Set input gain to %.1f", input_gain_);

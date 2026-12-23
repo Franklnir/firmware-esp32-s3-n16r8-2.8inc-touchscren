@@ -120,6 +120,9 @@ void AudioService::Start() {
                                            AS_EVENT_AUDIO_PROCESSOR_RUNNING |
                                            AS_EVENT_AUDIO_INPUT_STOP_REQUEST);
 
+    auto now = std::chrono::steady_clock::now();
+    last_input_time_ = now;
+    last_output_time_ = now;
     esp_timer_start_periodic(audio_power_timer_, 1000000);
 
 #if CONFIG_USE_AUDIO_PROCESSOR

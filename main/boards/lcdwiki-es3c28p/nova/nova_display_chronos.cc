@@ -1,9 +1,11 @@
-#include "nova_display_internal.h"
 #include <cmath>
+#include "nova_display_internal.h"
 
-static bool CheckAndExtractOtp(const std::string& app, const std::string& title, const std::string& message,
-                               std::string& out_service, std::string& out_otp_code) {
-    if (message.empty() && title.empty()) return false;
+static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
+                               const std::string& message, std::string& out_service,
+                               std::string& out_otp_code) {
+    if (message.empty() && title.empty())
+        return false;
 
     std::string combined = app + " " + title + " " + message;
     std::string lower = combined;
@@ -13,47 +15,48 @@ static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
 
     bool has_otp_kw = false;
     static const char* const kKeywords[] = {
-        "otp", "token", "kode verifikasi", "verification code", "verifikasi",
-        "kode masuk", "login code", "kode konfirmasi", "security code",
-        "kode keamanan", "passcode", "kode rahasia", "one time password", "autentikasi"
-    };
+        "otp",        "token",        "kode verifikasi",   "verification code", "verifikasi",
+        "kode masuk", "login code",   "kode konfirmasi",   "security code",     "kode keamanan",
+        "passcode",   "kode rahasia", "one time password", "autentikasi"};
     for (const char* kw : kKeywords) {
         if (lower.find(kw) != std::string::npos) {
             has_otp_kw = true;
             break;
         }
     }
-    if (!has_otp_kw) return false;
+    if (!has_otp_kw)
+        return false;
 
     // Service identification
-    static const struct { const char* key; const char* name; } kServices[] = {
-        {"bca", "BCA BANK"},
-        {"mandiri", "BANK MANDIRI"},
-        {"bri", "BANK BRI"},
-        {"bni", "BANK BNI"},
-        {"bsi", "BANK BSI"},
-        {"cimb", "CIMB NIAGA"},
-        {"permata", "PERMATA BANK"},
-        {"jenius", "JENIUS"},
-        {"jago", "BANK JAGO"},
-        {"dana", "DANA"},
-        {"ovo", "OVO"},
-        {"gopay", "GOPAY"},
-        {"gojek", "GOJEK"},
-        {"grab", "GRAB"},
-        {"shopee", "SHOPEE"},
-        {"tokopedia", "TOKOPEDIA"},
-        {"blibli", "BLIBLI"},
-        {"lazada", "LAZADA"},
-        {"google", "GOOGLE"},
-        {"whatsapp", "WHATSAPP"},
-        {"telegram", "TELEGRAM"},
-        {"tiktok", "TIKTOK"},
-        {"facebook", "FACEBOOK"},
-        {"instagram", "INSTAGRAM"},
-        {"microsoft", "MICROSOFT"},
-        {"apple", "APPLE ID"}
-    };
+    static const struct {
+        const char* key;
+        const char* name;
+    } kServices[] = {{"bca", "BCA BANK"},
+                     {"mandiri", "BANK MANDIRI"},
+                     {"bri", "BANK BRI"},
+                     {"bni", "BANK BNI"},
+                     {"bsi", "BANK BSI"},
+                     {"cimb", "CIMB NIAGA"},
+                     {"permata", "PERMATA BANK"},
+                     {"jenius", "JENIUS"},
+                     {"jago", "BANK JAGO"},
+                     {"dana", "DANA"},
+                     {"ovo", "OVO"},
+                     {"gopay", "GOPAY"},
+                     {"gojek", "GOJEK"},
+                     {"grab", "GRAB"},
+                     {"shopee", "SHOPEE"},
+                     {"tokopedia", "TOKOPEDIA"},
+                     {"blibli", "BLIBLI"},
+                     {"lazada", "LAZADA"},
+                     {"google", "GOOGLE"},
+                     {"whatsapp", "WHATSAPP"},
+                     {"telegram", "TELEGRAM"},
+                     {"tiktok", "TIKTOK"},
+                     {"facebook", "FACEBOOK"},
+                     {"instagram", "INSTAGRAM"},
+                     {"microsoft", "MICROSOFT"},
+                     {"apple", "APPLE ID"}};
 
     out_service.clear();
     for (const auto& s : kServices) {
@@ -90,22 +93,25 @@ static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
 
     // 2. Scan after prefixes
     static const char* const kPrefixes[] = {
-        "otp:", "otp :", "otp adalah", "otp anda", "kode:", "kode :", "kode anda",
-        "code:", "code :", "code is", "token:", "token :", "adalah", "is"
-    };
+        "otp:",  "otp :",  "otp adalah", "otp anda", "kode:",   "kode :", "kode anda",
+        "code:", "code :", "code is",    "token:",   "token :", "adalah", "is"};
     for (const char* pfx : kPrefixes) {
         size_t idx = lower.find(pfx);
         if (idx != std::string::npos) {
             size_t s = idx + strlen(pfx);
-            while (s < message.length() && (message[s] == ' ' || message[s] == ':' || message[s] == '=')) {
+            while (s < message.length() &&
+                   (message[s] == ' ' || message[s] == ':' || message[s] == '=')) {
                 s++;
             }
             std::string cand;
-            while (s < message.length() && (isdigit((unsigned char)message[s]) || message[s] == '-')) {
+            while (s < message.length() &&
+                   (isdigit((unsigned char)message[s]) || message[s] == '-')) {
                 cand += message[s++];
             }
             int digits = 0;
-            for (char c : cand) if (isdigit((unsigned char)c)) digits++;
+            for (char c : cand)
+                if (isdigit((unsigned char)c))
+                    digits++;
             if (digits >= 4 && digits <= 8) {
                 out_otp_code = cand;
                 return true;
@@ -114,27 +120,33 @@ static bool CheckAndExtractOtp(const std::string& app, const std::string& title,
     }
 
     // 3. Scan standalone candidates
-    for (size_t i = 0; i < message.length(); ) {
+    for (size_t i = 0; i < message.length();) {
         if (isdigit((unsigned char)message[i])) {
             size_t start = i;
-            while (i < message.length() && (isdigit((unsigned char)message[i]) || message[i] == '-')) {
+            while (i < message.length() &&
+                   (isdigit((unsigned char)message[i]) || message[i] == '-')) {
                 i++;
             }
             std::string cand = message.substr(start, i - start);
             int digits = 0;
-            for (char c : cand) if (isdigit((unsigned char)c)) digits++;
+            for (char c : cand)
+                if (isdigit((unsigned char)c))
+                    digits++;
 
             if (digits >= 4 && digits <= 8) {
                 bool is_currency = false;
                 if (start >= 2) {
                     size_t pre_start = (start >= 5) ? start - 5 : 0;
                     std::string pre = message.substr(pre_start, start - pre_start);
-                    for (char& c : pre) c = (char)tolower((unsigned char)c);
-                    if (pre.find("rp") != std::string::npos || pre.find("idr") != std::string::npos) {
+                    for (char& c : pre)
+                        c = (char)tolower((unsigned char)c);
+                    if (pre.find("rp") != std::string::npos ||
+                        pre.find("idr") != std::string::npos) {
                         is_currency = true;
                     }
                 }
-                if (digits == 4 && (cand == "2024" || cand == "2025" || cand == "2026" || cand == "2027")) {
+                if (digits == 4 &&
+                    (cand == "2024" || cand == "2025" || cand == "2026" || cand == "2027")) {
                     is_currency = true;
                 }
                 if (!is_currency) {
@@ -154,77 +166,113 @@ static bool CheckAndExtractPayment(const std::string& app, const std::string& ti
                                    const std::string& message, std::string& out_kind,
                                    std::string& out_amount) {
     auto to_lower = [](std::string s) {
-        for (char& c : s) c = (char)tolower((unsigned char)c);
+        for (char& c : s)
+            c = (char)tolower((unsigned char)c);
         return s;
     };
     std::string combined = title + " " + message;
     std::string low = to_lower(app + " " + combined);
 
     bool is_transfer = (low.find("transfer") != std::string::npos);
-    bool is_topup = (low.find("top up") != std::string::npos || low.find("topup") != std::string::npos);
+    bool is_topup =
+        (low.find("top up") != std::string::npos || low.find("topup") != std::string::npos);
     bool is_qris = (low.find("qris") != std::string::npos);
-    bool is_pay = (low.find("pembayaran") != std::string::npos ||
-                   low.find("uang masuk") != std::string::npos ||
-                   low.find("dana masuk") != std::string::npos ||
-                   low.find("saldo masuk") != std::string::npos ||
-                   low.find("menerima") != std::string::npos ||
-                   low.find("diterima") != std::string::npos ||
-                   low.find("dibayar") != std::string::npos ||
-                   low.find("masuk sebesar") != std::string::npos ||
-                   is_transfer || is_topup || is_qris);
-    if (!is_pay) return false;
+    bool is_pay =
+        (low.find("pembayaran") != std::string::npos ||
+         low.find("uang masuk") != std::string::npos ||
+         low.find("dana masuk") != std::string::npos ||
+         low.find("saldo masuk") != std::string::npos ||
+         low.find("menerima") != std::string::npos || low.find("diterima") != std::string::npos ||
+         low.find("dibayar") != std::string::npos ||
+         low.find("masuk sebesar") != std::string::npos || is_transfer || is_topup || is_qris);
+    if (!is_pay)
+        return false;
 
-    // Ignore outgoing transfers/payments unless incoming marker is present
-    bool has_incoming = (low.find("masuk") != std::string::npos ||
-                         low.find("menerima") != std::string::npos ||
-                         low.find("diterima") != std::string::npos ||
-                         low.find("qris") != std::string::npos ||
-                         low.find("top up") != std::string::npos ||
-                         low.find("topup") != std::string::npos ||
-                         low.find("pembayaran") != std::string::npos);
+    // Ignore outgoing transfers/payments unless explicit incoming marker is present
+    bool explicit_incoming =
+        (low.find("uang masuk") != std::string::npos ||
+         low.find("dana masuk") != std::string::npos ||
+         low.find("saldo masuk") != std::string::npos ||
+         low.find("transfer masuk") != std::string::npos ||
+         low.find("pembayaran masuk") != std::string::npos ||
+         low.find("pembayaran diterima") != std::string::npos ||
+         low.find("menerima") != std::string::npos || low.find("diterima") != std::string::npos ||
+         low.find("dibayar") != std::string::npos ||
+         low.find("masuk sebesar") != std::string::npos);
     bool is_outgoing = (low.find("transfer ke ") != std::string::npos ||
                         low.find("kirim ke ") != std::string::npos ||
                         low.find("berhasil dikirim") != std::string::npos ||
-                        low.find("keluar") != std::string::npos);
-    if (is_outgoing && !has_incoming) return false;
+                        low.find("keluar") != std::string::npos ||
+                        low.find("pembayaran ke ") != std::string::npos ||
+                        low.find("bayar ke ") != std::string::npos ||
+                        low.find("berhasil dibayar ke ") != std::string::npos ||
+                        low.find("anda membayar") != std::string::npos ||
+                        low.find("anda mentransfer") != std::string::npos);
+    if (is_outgoing && !explicit_incoming)
+        return false;
 
-    // Extract "Rp 50.000" / "Rp50.000,00" / "IDR 100.000"
+    // Extract "Rp 50.000" / "Rp50.000,00" / "Rp. 50.000" / "IDR 100.000"
+    // Search all word-boundary occurrences so words like "perpanjangan" or "android"
+    // do not abort parsing before the real currency amount.
     std::string comb_low = to_lower(combined);
-    size_t pos = comb_low.find("rp");
-    size_t prefix_len = 2;
-    if (pos == std::string::npos) {
-        pos = comb_low.find("idr");
-        prefix_len = 3;
-    }
-    if (pos == std::string::npos) return false;
+    auto extract_for_prefix = [&](const char* prefix) -> std::string {
+        size_t prefix_len = strlen(prefix);
+        size_t search_from = 0;
+        while ((search_from = comb_low.find(prefix, search_from)) != std::string::npos) {
+            bool left_ok = (search_from == 0) || !isalnum((unsigned char)comb_low[search_from - 1]);
+            size_t i = search_from + prefix_len;
+            search_from = i;
+            if (!left_ok)
+                continue;
 
-    size_t i = pos + prefix_len;
-    while (i < combined.size() && (combined[i] == ' ' || combined[i] == '.')) i++;
-    std::string digits;
-    while (i < combined.size()) {
-        char ch = combined[i];
-        if (isdigit((unsigned char)ch) || ch == '.' || ch == ',') {
-            digits.push_back(ch);
-            i++;
-        } else {
-            break;
+            // Optional single dot (e.g. "Rp.") and whitespace before first digit
+            while (i < combined.size() && combined[i] == ' ')
+                i++;
+            if (i < combined.size() && combined[i] == '.')
+                i++;
+            while (i < combined.size() && combined[i] == ' ')
+                i++;
+            if (i >= combined.size() || !isdigit((unsigned char)combined[i]))
+                continue;
+
+            std::string cand;
+            while (i < combined.size()) {
+                char ch = combined[i];
+                if (isdigit((unsigned char)ch) || ch == '.' || ch == ',') {
+                    cand.push_back(ch);
+                    i++;
+                } else {
+                    break;
+                }
+            }
+            while (!cand.empty() && (cand.back() == '.' || cand.back() == ',')) {
+                cand.pop_back();
+            }
+            if (!cand.empty()) {
+                return cand;
+            }
         }
+        return {};
+    };
+
+    std::string digits = extract_for_prefix("rp");
+    if (digits.empty()) {
+        digits = extract_for_prefix("idr");
     }
-    while (!digits.empty() && (digits.back() == '.' || digits.back() == ',')) {
-        digits.pop_back();
-    }
-    bool has_digit = false;
-    for (char ch : digits) {
-        if (isdigit((unsigned char)ch)) { has_digit = true; break; }
-    }
-    if (!has_digit) return false;
+    if (digits.empty())
+        return false;
 
     out_amount = "Rp " + digits;
-    if (is_transfer && low.find("masuk") != std::string::npos) out_kind = "TRANSFER MASUK";
-    else if (is_qris) out_kind = "PEMBAYARAN QRIS";
-    else if (is_topup) out_kind = "TOP UP MASUK";
-    else if (is_transfer) out_kind = "TRANSFER MASUK";
-    else out_kind = "PEMBAYARAN MASUK";
+    if (is_transfer && low.find("masuk") != std::string::npos)
+        out_kind = "TRANSFER MASUK";
+    else if (is_qris)
+        out_kind = "PEMBAYARAN QRIS";
+    else if (is_topup)
+        out_kind = "TOP UP MASUK";
+    else if (is_transfer)
+        out_kind = "TRANSFER MASUK";
+    else
+        out_kind = "PEMBAYARAN MASUK";
     return true;
 }
 
@@ -239,8 +287,25 @@ void NovaDisplay::DismissPaymentOverlay() {
     }
 }
 
-void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::string& title, const std::string& message) {
-    if (!Settings("chronos", true).GetInt("alert", 1)) return;
+void NovaDisplay::MaybeSpeakPayment(const std::string& app, const std::string& title,
+                                    const std::string& message) {
+    if (!Settings("chronos", true).GetInt("alert", 1))
+        return;
+    if (Settings("nova", false).GetInt("pay_voice", 1) == 0 || !callbacks_.on_speak_payment)
+        return;
+    std::string otp_service, otp_code;
+    if (CheckAndExtractOtp(app, title, message, otp_service, otp_code))
+        return;
+    std::string pay_kind, pay_amount;
+    if (CheckAndExtractPayment(app, title, message, pay_kind, pay_amount)) {
+        callbacks_.on_speak_payment(pay_kind, pay_amount, false);
+    }
+}
+
+void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::string& title,
+                                         const std::string& message) {
+    if (!Settings("chronos", true).GetInt("alert", 1))
+        return;
     // 1. Check if this is an OTP / SMS Banking token
     std::string otp_service, otp_code;
     if (CheckAndExtractOtp(app, title, message, otp_service, otp_code)) {
@@ -249,13 +314,14 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
         ShowOtpHighlight(otp_service, otp_code, message);
         return;
     }
-    // 2. Check if Payment Focus Mode is enabled and notification contains incoming amount
+    // 2. Check if notification contains incoming payment amount
     std::string pay_kind, pay_amount;
-    if (Settings("nova", false).GetInt("pay_focus", 1) != 0 &&
-        CheckAndExtractPayment(app, title, message, pay_kind, pay_amount)) {
+    bool is_payment = CheckAndExtractPayment(app, title, message, pay_kind, pay_amount);
+    if (is_payment && Settings("nova", false).GetInt("pay_focus", 1) != 0) {
         lvgl_port_lock(0);
         lv_display_trigger_activity(nullptr);
-        ApplyBrightness(extreme_power_save_ ? std::min<uint8_t>(brightness_, 35) : brightness_, false);
+        ApplyBrightness(extreme_power_save_ ? std::min<uint8_t>(brightness_, 35) : brightness_,
+                        false);
         lv_obj_t* top = lv_layer_top();
         if (top) {
             DismissPaymentOverlay();
@@ -269,11 +335,16 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
             lv_obj_set_style_pad_all(payment_overlay_, 0, 0);
             lv_obj_clear_flag(payment_overlay_, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_add_flag(payment_overlay_, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(payment_overlay_, [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                if (self) self->DismissPaymentOverlay();
-            }, LV_EVENT_CLICKED, this);
+            lv_obj_add_event_cb(
+                payment_overlay_,
+                [](lv_event_t* e) {
+                    if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                        return;
+                    auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                    if (self)
+                        self->DismissPaymentOverlay();
+                },
+                LV_EVENT_CLICKED, this);
 
             int cw = (width_ > 240) ? 260 : 216;
             int ch = 186;
@@ -314,7 +385,8 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
             lv_label_set_long_mode(amt_lbl, LV_LABEL_LONG_DOT);
 
             std::string src_str = app.empty() ? "Notifikasi" : app;
-            if (!title.empty()) src_str += " | " + title;
+            if (!title.empty())
+                src_str += " | " + title;
             lv_obj_t* src_lbl = lv_label_create(card);
             lv_label_set_text(src_lbl, src_str.c_str());
             lv_obj_set_pos(src_lbl, 12, 96);
@@ -324,27 +396,32 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
             lv_obj_set_style_text_color(src_lbl, C_MUTED, 0);
             lv_label_set_long_mode(src_lbl, LV_LABEL_LONG_WRAP);
 
-            lv_obj_t* close_btn = MakeButton(card, "TUTUP", 24, 138, cw - 48, 34,
-                                             C_MINT, C_MINT, C_BG, FONT_12,
-                                             [](lv_event_t* e) {
-                                                 if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-                                                 auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                                                 if (self) self->DismissPaymentOverlay();
-                                             }, this);
+            lv_obj_t* close_btn = MakeButton(
+                card, "TUTUP", 24, 138, cw - 48, 34, C_MINT, C_MINT, C_BG, FONT_12,
+                [](lv_event_t* e) {
+                    if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                        return;
+                    auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                    if (self)
+                        self->DismissPaymentOverlay();
+                },
+                this);
             (void)close_btn;
 
             if (Settings("nova", false).GetInt("pay_auto_close", 1) != 0) {
-                payment_timer_ = lv_timer_create([](lv_timer_t* t) {
-                    auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
-                    if (self) {
-                        self->payment_timer_ = nullptr;
-                        if (self->payment_overlay_) {
-                            lv_obj_del(self->payment_overlay_);
-                            self->payment_overlay_ = nullptr;
+                payment_timer_ = lv_timer_create(
+                    [](lv_timer_t* t) {
+                        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+                        if (self) {
+                            self->payment_timer_ = nullptr;
+                            if (self->payment_overlay_) {
+                                lv_obj_del(self->payment_overlay_);
+                                self->payment_overlay_ = nullptr;
+                            }
                         }
-                    }
-                    lv_timer_del(t);
-                }, 6000, this);
+                        lv_timer_del(t);
+                    },
+                    6000, this);
                 lv_timer_set_repeat_count(payment_timer_, 1);
             }
         }
@@ -353,6 +430,10 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
             callbacks_.on_speak_payment(pay_kind, pay_amount, false);
         }
         return;
+    }
+    if (is_payment && Settings("nova", false).GetInt("pay_voice", 1) != 0 &&
+        callbacks_.on_speak_payment) {
+        callbacks_.on_speak_payment(pay_kind, pay_amount, false);
     }
     lvgl_port_lock(0);
     lv_obj_t* top = lv_layer_top();
@@ -378,16 +459,25 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
     lv_obj_set_size(notif_banner_, banner_w, banner_h);
     lv_obj_set_style_radius(notif_banner_, (ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? 6 : 10, 0);
     lv_obj_set_style_bg_color(notif_banner_, C_PANEL, 0);
-    lv_obj_set_style_bg_opa(notif_banner_, (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(notif_banner_,
+                            (ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
 
     uint32_t border_color = 0x38BDF8;
-    if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos) border_color = 0x10B981;
-    else if (app.find("Telegram") != std::string::npos) border_color = 0x0284C7;
-    else if (app.find("Instagram") != std::string::npos) border_color = 0xEC4899;
-    else if (app.find("YouTube") != std::string::npos) border_color = 0xEF4444;
+    if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos)
+        border_color = 0x10B981;
+    else if (app.find("Telegram") != std::string::npos)
+        border_color = 0x0284C7;
+    else if (app.find("Instagram") != std::string::npos)
+        border_color = 0xEC4899;
+    else if (app.find("YouTube") != std::string::npos)
+        border_color = 0xEF4444;
 
-    lv_obj_set_style_border_color(notif_banner_,
-        (IsEpaperTheme(ui_theme_mode_) || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : lv_color_hex(border_color), 0);
+    lv_obj_set_style_border_color(
+        notif_banner_,
+        (IsEpaperTheme(ui_theme_mode_) || ui_theme_mode_ == UI_THEME_NEOBRUTALISM)
+            ? C_BORDER
+            : lv_color_hex(border_color),
+        0);
     lv_obj_set_style_border_width(notif_banner_, 2, 0);
     lv_obj_set_style_pad_all(notif_banner_, 4, 0);
     lv_obj_set_style_pad_left(notif_banner_, 10, 0);
@@ -405,11 +495,12 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
 
     lv_obj_t* title_lbl = lv_label_create(notif_banner_);
     std::string h_str = app.empty() ? "NOTIFIKASI" : app;
-    if (!title.empty()) h_str += " - " + title;
+    if (!title.empty())
+        h_str += " - " + title;
     lv_label_set_text(title_lbl, h_str.c_str());
     lv_obj_set_style_text_font(title_lbl, FONT_12, 0);
-    lv_obj_set_style_text_color(title_lbl,
-        (IsEpaperTheme(ui_theme_mode_)) ? C_TEXT : lv_color_hex(border_color), 0);
+    lv_obj_set_style_text_color(
+        title_lbl, (IsEpaperTheme(ui_theme_mode_)) ? C_TEXT : lv_color_hex(border_color), 0);
     lv_obj_set_pos(title_lbl, 36, 5);
     lv_obj_set_width(title_lbl, banner_w - 62);
     lv_obj_set_height(title_lbl, 18);
@@ -429,64 +520,72 @@ void NovaDisplay::ShowNotificationBanner(const std::string& app, const std::stri
 
     lv_obj_move_foreground(notif_banner_);
     lv_obj_add_flag(notif_banner_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(notif_banner_, [](lv_event_t* e) {
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (!self || !self->notif_banner_) return;
-        lv_event_code_t code = lv_event_get_code(e);
-        lv_indev_t* indev = lv_indev_active();
-        lv_point_t pt = {0, 0};
-        if (indev) lv_indev_get_point(indev, &pt);
+    lv_obj_add_event_cb(
+        notif_banner_,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (!self || !self->notif_banner_)
+                return;
+            lv_event_code_t code = lv_event_get_code(e);
+            lv_indev_t* indev = lv_indev_active();
+            lv_point_t pt = {0, 0};
+            if (indev)
+                lv_indev_get_point(indev, &pt);
 
-        if (code == LV_EVENT_PRESSED) {
-            self->notif_drag_start_x_ = pt.x;
-            self->notif_drag_start_y_ = pt.y;
-            self->notif_dragging_ = true;
-            self->notif_swiped_ = false;
-        } else if (code == LV_EVENT_PRESSING && self->notif_dragging_) {
-            int32_t dx = pt.x - self->notif_drag_start_x_;
-            int32_t dy = pt.y - self->notif_drag_start_y_;
-            if (abs((int)dx) > 6 || dy < -6) {
-                self->notif_swiped_ = true;
-            }
-            if (self->notif_swiped_) {
-                int32_t new_y = (dy < 0) ? (4 + dy) : 4;
-                lv_obj_set_pos(self->notif_banner_, 8 + dx, new_y);
-                int32_t dist = std::max(abs((int)dx), dy < 0 ? (int)(-dy * 2) : 0);
-                int32_t opa = 230 - std::min<int32_t>(170, dist * 2);
-                lv_obj_set_style_bg_opa(self->notif_banner_, (lv_opa_t)opa, 0);
-            }
-        } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
-            if (self->notif_dragging_) {
-                self->notif_dragging_ = false;
+            if (code == LV_EVENT_PRESSED) {
+                self->notif_drag_start_x_ = pt.x;
+                self->notif_drag_start_y_ = pt.y;
+                self->notif_dragging_ = true;
+                self->notif_swiped_ = false;
+            } else if (code == LV_EVENT_PRESSING && self->notif_dragging_) {
                 int32_t dx = pt.x - self->notif_drag_start_x_;
                 int32_t dy = pt.y - self->notif_drag_start_y_;
-                if (abs((int)dx) > 36 || dy < -20) {
+                if (abs((int)dx) > 6 || dy < -6) {
+                    self->notif_swiped_ = true;
+                }
+                if (self->notif_swiped_) {
+                    int32_t new_y = (dy < 0) ? (4 + dy) : 4;
+                    lv_obj_set_pos(self->notif_banner_, 8 + dx, new_y);
+                    int32_t dist = std::max(abs((int)dx), dy < 0 ? (int)(-dy * 2) : 0);
+                    int32_t opa = 230 - std::min<int32_t>(170, dist * 2);
+                    lv_obj_set_style_bg_opa(self->notif_banner_, (lv_opa_t)opa, 0);
+                }
+            } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                if (self->notif_dragging_) {
+                    self->notif_dragging_ = false;
+                    int32_t dx = pt.x - self->notif_drag_start_x_;
+                    int32_t dy = pt.y - self->notif_drag_start_y_;
+                    if (abs((int)dx) > 36 || dy < -20) {
+                        self->DismissNotificationBanner();
+                        return;
+                    }
+                    // Snap back to resting position if swipe was too short
+                    if (self->notif_banner_ && lv_obj_is_valid(self->notif_banner_)) {
+                        lv_obj_set_pos(self->notif_banner_, 8, 4);
+                        lv_obj_set_style_bg_opa(
+                            self->notif_banner_,
+                            (self->ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
+                    }
+                }
+            } else if (code == LV_EVENT_CLICKED) {
+                if (!self->notif_swiped_) {
                     self->DismissNotificationBanner();
-                    return;
+                    self->NavigateTo(PAGE_NOTIF);
                 }
-                // Snap back to resting position if swipe was too short
-                if (self->notif_banner_ && lv_obj_is_valid(self->notif_banner_)) {
-                    lv_obj_set_pos(self->notif_banner_, 8, 4);
-                    lv_obj_set_style_bg_opa(self->notif_banner_,
-                        (self->ui_theme_mode_ == UI_THEME_GLASS) ? LV_OPA_90 : LV_OPA_COVER, 0);
-                }
+                self->notif_swiped_ = false;
             }
-        } else if (code == LV_EVENT_CLICKED) {
-            if (!self->notif_swiped_) {
-                self->DismissNotificationBanner();
-                self->NavigateTo(PAGE_NOTIF);
-            }
-            self->notif_swiped_ = false;
-        }
-    }, LV_EVENT_ALL, this);
+        },
+        LV_EVENT_ALL, this);
 
-    notif_banner_timer_ = lv_timer_create([](lv_timer_t* t) {
-        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
-        if (self) {
-            self->notif_banner_timer_ = nullptr;
-            self->DismissNotificationBanner();
-        }
-    }, 6000, this);
+    notif_banner_timer_ = lv_timer_create(
+        [](lv_timer_t* t) {
+            auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+            if (self) {
+                self->notif_banner_timer_ = nullptr;
+                self->DismissNotificationBanner();
+            }
+        },
+        6000, this);
     lv_timer_set_repeat_count(notif_banner_timer_, 1);
 
     lvgl_port_unlock();
@@ -543,8 +642,11 @@ void NovaDisplay::ShowBleStatusOverlay(bool paused) {
     lv_obj_set_style_bg_color(ble_overlay_, C_PANEL, 0);
     lv_obj_set_style_bg_opa(ble_overlay_, LV_OPA_COVER, 0);
     lv_color_t accent = paused ? lv_color_hex(0xF59E0B) : lv_color_hex(0x22C55E);
-    lv_obj_set_style_border_color(ble_overlay_,
-        (IsEpaperTheme(ui_theme_mode_) || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER : accent, 0);
+    lv_obj_set_style_border_color(
+        ble_overlay_,
+        (IsEpaperTheme(ui_theme_mode_) || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) ? C_BORDER
+                                                                                   : accent,
+        0);
     lv_obj_set_style_border_width(ble_overlay_, 2, 0);
     lv_obj_set_style_pad_all(ble_overlay_, 8, 0);
     lv_obj_clear_flag(ble_overlay_, LV_OBJ_FLAG_SCROLLABLE);
@@ -570,28 +672,35 @@ void NovaDisplay::ShowBleStatusOverlay(bool paused) {
     lv_obj_set_style_text_font(msg, FONT_10, 0);
     lv_obj_set_style_text_color(msg, C_TEXT, 0);
     lv_obj_set_style_text_line_space(msg, 2, 0);
-    lv_label_set_text(msg, paused
-        ? "BLE dimatikan sementara saat di Cloud/Radio agar lancar & tidak crash."
-        : "Chronos aktif kembali & otomatis menyambung ke HP.");
+    lv_label_set_text(
+        msg, paused ? "BLE dimatikan sementara saat di Cloud/Radio agar lancar & tidak crash."
+                    : "Chronos aktif kembali & otomatis menyambung ke HP.");
     lv_obj_set_pos(msg, 30, 19);
     lv_obj_set_size(msg, w - 50, 32);
     lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
 
     lv_obj_move_foreground(ble_overlay_);
     lv_obj_add_flag(ble_overlay_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(ble_overlay_, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) self->DismissBleStatusOverlay();
-    }, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(
+        ble_overlay_,
+        [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->DismissBleStatusOverlay();
+        },
+        LV_EVENT_CLICKED, this);
 
-    ble_overlay_timer_ = lv_timer_create([](lv_timer_t* t) {
-        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
-        if (self) {
-            self->ble_overlay_timer_ = nullptr;
-            self->DismissBleStatusOverlay();
-        }
-    }, 3800, this);
+    ble_overlay_timer_ = lv_timer_create(
+        [](lv_timer_t* t) {
+            auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+            if (self) {
+                self->ble_overlay_timer_ = nullptr;
+                self->DismissBleStatusOverlay();
+            }
+        },
+        3800, this);
     lv_timer_set_repeat_count(ble_overlay_timer_, 1);
     lvgl_port_unlock();
 }
@@ -610,7 +719,8 @@ void NovaDisplay::DismissOtpHighlight() {
     lvgl_port_unlock();
 }
 
-void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string& otp_code, const std::string& full_message) {
+void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string& otp_code,
+                                   const std::string& full_message) {
     lvgl_port_lock(0);
     if (notif_banner_) {
         if (notif_banner_timer_) {
@@ -677,11 +787,16 @@ void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string
     lv_obj_set_style_text_font(x_lbl, FONT_ICON, 0);
     lv_obj_set_style_text_color(x_lbl, C_MUTED, 0);
     lv_obj_center(x_lbl);
-    lv_obj_add_event_cb(close_btn, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) self->DismissOtpHighlight();
-    }, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(
+        close_btn,
+        [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->DismissOtpHighlight();
+        },
+        LV_EVENT_CLICKED, this);
 
     // 2. Service Badge Pill
     lv_obj_t* s_badge = lv_obj_create(otp_modal_);
@@ -717,7 +832,7 @@ void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string
     std::string spaced_code = "";
     for (size_t i = 0; i < otp_code.length(); ++i) {
         spaced_code += otp_code[i];
-        if (i + 1 < otp_code.length() && otp_code[i] != '-' && otp_code[i+1] != '-') {
+        if (i + 1 < otp_code.length() && otp_code[i] != '-' && otp_code[i + 1] != '-') {
             spaced_code += " ";
         }
     }
@@ -731,7 +846,8 @@ void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string
     // 4. Message context preview (1 line)
     int msg_y = box_y + box_h + 4;
     lv_obj_t* msg_lbl = lv_label_create(otp_modal_);
-    lv_label_set_text(msg_lbl, full_message.empty() ? "(Rahasiakan kode OTP Anda)" : full_message.c_str());
+    lv_label_set_text(msg_lbl,
+                      full_message.empty() ? "(Rahasiakan kode OTP Anda)" : full_message.c_str());
     lv_obj_set_style_text_font(msg_lbl, FONT_10, 0);
     lv_obj_set_style_text_color(msg_lbl, C_MUTED, 0);
     lv_obj_set_pos(msg_lbl, 8, msg_y);
@@ -743,7 +859,8 @@ void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string
     otp_countdown_label_ = lv_label_create(otp_modal_);
     otp_remaining_sec_ = 30;
     char cd_buf[96];
-    snprintf(cd_buf, sizeof(cd_buf), "Menutup otomatis dalam %d dtk (Ketuk utk tutup)", otp_remaining_sec_);
+    snprintf(cd_buf, sizeof(cd_buf), "Menutup otomatis dalam %d dtk (Ketuk utk tutup)",
+             otp_remaining_sec_);
     lv_label_set_text(otp_countdown_label_, cd_buf);
     lv_obj_set_style_text_font(otp_countdown_label_, FONT_10, 0);
     lv_obj_set_style_text_color(otp_countdown_label_, C_AMBER, 0);
@@ -753,54 +870,54 @@ void NovaDisplay::ShowOtpHighlight(const std::string& service, const std::string
 
     // Clicking anywhere on modal closes it
     lv_obj_add_flag(otp_modal_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(otp_modal_, [](lv_event_t* e) {
-        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) self->DismissOtpHighlight();
-    }, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(
+        otp_modal_,
+        [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                return;
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->DismissOtpHighlight();
+        },
+        LV_EVENT_CLICKED, this);
 
     // Timer: runs every 1000ms for 30 seconds
-    otp_timer_ = lv_timer_create([](lv_timer_t* t) {
-        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
-        if (!self) return;
-        self->otp_remaining_sec_--;
-        if (self->otp_remaining_sec_ <= 0) {
-            self->DismissOtpHighlight();
-        } else if (self->otp_countdown_label_) {
-            char buf[96];
-            snprintf(buf, sizeof(buf), "Menutup otomatis dalam %d dtk (Ketuk utk tutup)", self->otp_remaining_sec_);
-            lv_label_set_text(self->otp_countdown_label_, buf);
-        }
-    }, 1000, this);
+    otp_timer_ = lv_timer_create(
+        [](lv_timer_t* t) {
+            auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+            if (!self)
+                return;
+            self->otp_remaining_sec_--;
+            if (self->otp_remaining_sec_ <= 0) {
+                self->DismissOtpHighlight();
+            } else if (self->otp_countdown_label_) {
+                char buf[96];
+                snprintf(buf, sizeof(buf), "Menutup otomatis dalam %d dtk (Ketuk utk tutup)",
+                         self->otp_remaining_sec_);
+                lv_label_set_text(self->otp_countdown_label_, buf);
+            }
+        },
+        1000, this);
     lv_timer_set_repeat_count(otp_timer_, 31);
 
     lv_obj_move_foreground(otp_modal_);
     lvgl_port_unlock();
 }
 
-void NovaDisplay::ShowBtMusicModal() {
-    NavigateTo(PAGE_BT_MUSIC);
-}
+void NovaDisplay::ShowBtMusicModal() { NavigateTo(PAGE_BT_MUSIC); }
 
-void NovaDisplay::ShowNavModal() {
-    NavigateTo(PAGE_NAV);
-}
+void NovaDisplay::ShowNavModal() { NavigateTo(PAGE_NAV); }
 
-void NovaDisplay::ShowNotifCenterModal() {
-    NavigateTo(PAGE_NOTIF);
-}
+void NovaDisplay::ShowNotifCenterModal() { NavigateTo(PAGE_NOTIF); }
 
-void NovaDisplay::ShowWeatherModal() {
-    NavigateTo(PAGE_WEATHER);
-}
+void NovaDisplay::ShowWeatherModal() { NavigateTo(PAGE_WEATHER); }
 
-void NovaDisplay::ShowPhoneModal() {
-    NavigateTo(PAGE_PHONE);
-}
+void NovaDisplay::ShowPhoneModal() { NavigateTo(PAGE_PHONE); }
 
 // ---- NAVIGATION 48x48 ICON DRAWING HELPERS ----
 static inline void nav_put_pixel(uint8_t* buf, int x, int y, uint16_t color) {
-    if (x < 0 || x >= 48 || y < 0 || y >= 48) return;
+    if (x < 0 || x >= 48 || y < 0 || y >= 48)
+        return;
     int idx = (y * 48 + x) * 2;
     buf[idx] = color & 0xFF;
     buf[idx + 1] = (color >> 8) & 0xFF;
@@ -964,13 +1081,17 @@ static void nav_draw_car(uint8_t* buf, uint16_t color, uint16_t cutout) {
     nav_put_pixel(buf, 37, 29, 0xFFE0);
 }
 
-void NovaDisplay::RenderNavIcon(const std::string& maneuver, const std::string& directions, bool has_icon, const uint8_t* icon_data) {
-    if (!nav_icon_buf_) return;
+void NovaDisplay::RenderNavIcon(const std::string& maneuver, const std::string& directions,
+                                bool has_icon, const uint8_t* icon_data) {
+    if (!nav_icon_buf_)
+        return;
 
     uint32_t bg_rgb = lv_color_to_int(C_PANEL_2);
-    uint16_t bg_color = (uint16_t)((((bg_rgb >> 16) & 0xF8) << 8) | (((bg_rgb >> 8) & 0xFC) << 3) | ((bg_rgb & 0xF8) >> 3));
+    uint16_t bg_color = (uint16_t)((((bg_rgb >> 16) & 0xF8) << 8) | (((bg_rgb >> 8) & 0xFC) << 3) |
+                                   ((bg_rgb & 0xF8) >> 3));
     uint32_t fg_rgb = lv_color_to_int(C_CYAN);
-    uint16_t fg_color = (uint16_t)((((fg_rgb >> 16) & 0xF8) << 8) | (((fg_rgb >> 8) & 0xFC) << 3) | ((fg_rgb & 0xF8) >> 3));
+    uint16_t fg_color = (uint16_t)((((fg_rgb >> 16) & 0xF8) << 8) | (((fg_rgb >> 8) & 0xFC) << 3) |
+                                   ((fg_rgb & 0xF8) >> 3));
 
     if (has_icon && icon_data) {
         for (int y = 0; y < 48; y++) {
@@ -995,35 +1116,53 @@ void NovaDisplay::RenderNavIcon(const std::string& maneuver, const std::string& 
     std::string m = maneuver;
     if (m.empty() && !directions.empty()) {
         std::string d = directions;
-        for (auto& c : d) c = (char)tolower((unsigned char)c);
-        if (d.find("slight left") != std::string::npos || d.find("serong kiri") != std::string::npos || d.find("agak ke kiri") != std::string::npos) {
+        for (auto& c : d)
+            c = (char)tolower((unsigned char)c);
+        if (d.find("slight left") != std::string::npos ||
+            d.find("serong kiri") != std::string::npos ||
+            d.find("agak ke kiri") != std::string::npos) {
             m = "SLIGHT_LEFT";
-        } else if (d.find("slight right") != std::string::npos || d.find("serong kanan") != std::string::npos || d.find("agak ke kanan") != std::string::npos) {
+        } else if (d.find("slight right") != std::string::npos ||
+                   d.find("serong kanan") != std::string::npos ||
+                   d.find("agak ke kanan") != std::string::npos) {
             m = "SLIGHT_RIGHT";
-        } else if (d.find("putar balik") != std::string::npos || d.find("u-turn") != std::string::npos) {
+        } else if (d.find("putar balik") != std::string::npos ||
+                   d.find("u-turn") != std::string::npos) {
             m = "UTURN";
         } else if (d.find("kiri") != std::string::npos || d.find("left") != std::string::npos) {
             m = "LEFT";
         } else if (d.find("kanan") != std::string::npos || d.find("right") != std::string::npos) {
             m = "RIGHT";
-        } else if (d.find("bundaran") != std::string::npos || d.find("roundabout") != std::string::npos) {
+        } else if (d.find("bundaran") != std::string::npos ||
+                   d.find("roundabout") != std::string::npos) {
             m = "ROUNDABOUT";
-        } else if (d.find("sampai") != std::string::npos || d.find("arrive") != std::string::npos || d.find("tujuan") != std::string::npos || d.find("tiba") != std::string::npos) {
+        } else if (d.find("sampai") != std::string::npos || d.find("arrive") != std::string::npos ||
+                   d.find("tujuan") != std::string::npos || d.find("tiba") != std::string::npos) {
             m = "ARRIVE";
-        } else if (d.find("lurus") != std::string::npos || d.find("straight") != std::string::npos || d.find("maju") != std::string::npos) {
+        } else if (d.find("lurus") != std::string::npos ||
+                   d.find("straight") != std::string::npos || d.find("maju") != std::string::npos) {
             m = "STRAIGHT";
         }
     }
 
-    if (m == "LEFT") nav_draw_arrow_left(nav_icon_buf_, fg_color);
-    else if (m == "RIGHT") nav_draw_arrow_right(nav_icon_buf_, fg_color);
-    else if (m == "SLIGHT_LEFT") nav_draw_arrow_slight_left(nav_icon_buf_, fg_color);
-    else if (m == "SLIGHT_RIGHT") nav_draw_arrow_slight_right(nav_icon_buf_, fg_color);
-    else if (m == "UTURN") nav_draw_arrow_uturn(nav_icon_buf_, fg_color);
-    else if (m == "ROUNDABOUT") nav_draw_roundabout(nav_icon_buf_, fg_color);
-    else if (m == "ARRIVE") nav_draw_arrive(nav_icon_buf_, fg_color, bg_color);
-    else if (m == "STRAIGHT") nav_draw_arrow_up(nav_icon_buf_, fg_color);
-    else nav_draw_car(nav_icon_buf_, fg_color, bg_color);
+    if (m == "LEFT")
+        nav_draw_arrow_left(nav_icon_buf_, fg_color);
+    else if (m == "RIGHT")
+        nav_draw_arrow_right(nav_icon_buf_, fg_color);
+    else if (m == "SLIGHT_LEFT")
+        nav_draw_arrow_slight_left(nav_icon_buf_, fg_color);
+    else if (m == "SLIGHT_RIGHT")
+        nav_draw_arrow_slight_right(nav_icon_buf_, fg_color);
+    else if (m == "UTURN")
+        nav_draw_arrow_uturn(nav_icon_buf_, fg_color);
+    else if (m == "ROUNDABOUT")
+        nav_draw_roundabout(nav_icon_buf_, fg_color);
+    else if (m == "ARRIVE")
+        nav_draw_arrive(nav_icon_buf_, fg_color, bg_color);
+    else if (m == "STRAIGHT")
+        nav_draw_arrow_up(nav_icon_buf_, fg_color);
+    else
+        nav_draw_car(nav_icon_buf_, fg_color, bg_color);
 }
 
 void NovaDisplay::BuildNav() {
@@ -1041,40 +1180,53 @@ void NovaDisplay::BuildNav() {
 
     std::string dist = "", dir = "", title = "", dur = "", eta = "", spd = "";
     bool active = false;
-    if (callbacks_.get_ble_nav) callbacks_.get_ble_nav(dist, dir, title, dur, eta, spd, active);
+    if (callbacks_.get_ble_nav)
+        callbacks_.get_ble_nav(dist, dir, title, dur, eta, spd, active);
 
     bool connected = false;
     std::string ble_name, ble_mac;
-    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, ble_name, ble_mac);
+    if (callbacks_.get_ble_status)
+        callbacks_.get_ble_status(connected, ble_name, ble_mac);
 
     std::string action = active ? "RUTE AKTIF" : "STATUS NAVIGASI";
     std::string shownTitle = active ? title : (connected ? "Siap" : "Offline");
-    std::string shownStreet = active ? dir : (connected ? "Mulai navigasi di HP" : "Sambungkan HP lewat Chronos");
-    if (!dist.empty()) nav_last_dist_ = dist;
-    if (!dur.empty()) nav_last_dur_ = dur;
-    if (!eta.empty()) nav_last_eta_ = eta;
+    std::string shownStreet =
+        active ? dir : (connected ? "Mulai navigasi di HP" : "Sambungkan HP lewat Chronos");
+    if (!dist.empty())
+        nav_last_dist_ = dist;
+    if (!dur.empty())
+        nav_last_dur_ = dur;
+    if (!eta.empty())
+        nav_last_eta_ = eta;
     std::string shownDist = dist.empty() ? nav_last_dist_ : dist;
     std::string shownDur = dur.empty() ? nav_last_dur_ : dur;
     std::string shownEta = eta.empty() ? nav_last_eta_ : eta;
     if (shownDist.empty() && !title.empty()) {
         std::string lower = title;
-        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        for (char& ch : lower)
+            ch = (char)tolower((unsigned char)ch);
         if (lower.find("km") != std::string::npos || lower.find(" m") != std::string::npos ||
             (!lower.empty() && (lower.back() == 'm' || lower.back() == 'M'))) {
             shownDist = title;
         }
     }
     auto extractDur = [](const std::string& src) -> std::string {
-        if (src.empty()) return "";
+        if (src.empty())
+            return "";
         std::string lower = src;
-        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        for (char& ch : lower)
+            ch = (char)tolower((unsigned char)ch);
         const char* keys[] = {"menit", "mnt", "min", "jam", "hr"};
         for (const char* k : keys) {
             size_t p = lower.find(k);
             if (p != std::string::npos) {
                 size_t start = p;
-                while (start > 0 && (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' || lower[start - 1] == '.' || lower[start - 1] == ',')) start--;
-                while (start < p && lower[start] == ' ') start++;
+                while (start > 0 &&
+                       (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' ||
+                        lower[start - 1] == '.' || lower[start - 1] == ','))
+                    start--;
+                while (start < p && lower[start] == ' ')
+                    start++;
                 if (start < p) {
                     return src.substr(start, p + strlen(k) - start);
                 }
@@ -1082,13 +1234,16 @@ void NovaDisplay::BuildNav() {
         }
         return "";
     };
-    if (shownDur.empty()) shownDur = extractDur(dir);
-    if (shownDur.empty()) shownDur = extractDur(eta);
+    if (shownDur.empty())
+        shownDur = extractDur(dir);
+    if (shownDur.empty())
+        shownDur = extractDur(eta);
 
     std::string maneuver = last_nav_maneuver_;
     bool has_icon = last_nav_has_icon_;
     const uint8_t* icon_data = last_nav_has_icon_ ? last_nav_icon_data_ : nullptr;
-    if (callbacks_.get_ble_nav_extra) callbacks_.get_ble_nav_extra(maneuver, has_icon, icon_data);
+    if (callbacks_.get_ble_nav_extra)
+        callbacks_.get_ble_nav_extra(maneuver, has_icon, icon_data);
     bool show_route_bmp = (has_icon && icon_data) || active;
     if (show_route_bmp && nav_icon_buf_) {
         if (has_icon && icon_data) {
@@ -1105,7 +1260,8 @@ void NovaDisplay::BuildNav() {
                 }
             }
         } else {
-            // Render fallback 48x48 route arrow and convert to 96x96 transparent A8 mask (reverse order, 0 stack)
+            // Render fallback 48x48 route arrow and convert to 96x96 transparent A8 mask (reverse
+            // order, 0 stack)
             RenderNavIcon(maneuver, dir, false, nullptr);
             uint16_t* src_px = (uint16_t*)nav_icon_buf_;
             uint8_t* alpha = nav_icon_buf_;
@@ -1128,30 +1284,33 @@ void NovaDisplay::BuildNav() {
                                C_PANEL, C_BORDER, 16);
     lv_obj_set_style_pad_all(card, 0, LV_PART_MAIN);
 
-    nav_text_lbl_ = MakeLabel(card, action.c_str(), land ? 112 : 8, land ? 8 : 10,
-                              land ? 184 : 200, 16, FONT_12, C_MINT,
-                              land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
+    nav_text_lbl_ =
+        MakeLabel(card, action.c_str(), land ? 112 : 8, land ? 8 : 10, land ? 184 : 200, 16,
+                  FONT_12, C_MINT, land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
 
     int icon_sz = 96;
     nav_icon_img_ = lv_image_create(card);
-    const lv_image_dsc_t* img_src = (show_route_bmp && nav_icon_buf_) ? &nav_icon_dsc_ : &chronos_img_chronos_logo;
+    const lv_image_dsc_t* img_src =
+        (show_route_bmp && nav_icon_buf_) ? &nav_icon_dsc_ : &chronos_img_chronos_logo;
     lv_image_set_src(nav_icon_img_, img_src);
     int iw = img_src->header.w ? (int)img_src->header.w : 48;
     lv_image_set_scale(nav_icon_img_, (256 * icon_sz) / iw);
-    if (img_src == &nav_icon_dsc_ ||
-        IsEpaperTheme(ui_theme_mode_) || ui_theme_mode_ == UI_THEME_NEOBRUTALISM) {
+    if (img_src == &nav_icon_dsc_ || IsEpaperTheme(ui_theme_mode_) ||
+        ui_theme_mode_ == UI_THEME_NEOBRUTALISM) {
         lv_obj_set_style_image_recolor(nav_icon_img_, C_TEXT, 0);
         lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_COVER, 0);
     } else {
         lv_obj_set_style_image_recolor_opa(nav_icon_img_, LV_OPA_0, 0);
     }
     lv_obj_set_size(nav_icon_img_, icon_sz, icon_sz);
-    if (land) lv_obj_set_pos(nav_icon_img_, 8, 4);
-    else lv_obj_align(nav_icon_img_, LV_ALIGN_TOP_MID, 0, 28);
+    if (land)
+        lv_obj_set_pos(nav_icon_img_, 8, 4);
+    else
+        lv_obj_align(nav_icon_img_, LV_ALIGN_TOP_MID, 0, 28);
 
     nav_dist_lbl_ = MakeLabel(card, shownTitle.c_str(), land ? 112 : 8, land ? 32 : 126,
-                              land ? 184 : 200, land ? 32 : 30, land ? FONT_20 : FONT_24,
-                              C_TEXT, land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
+                              land ? 184 : 200, land ? 32 : 30, land ? FONT_20 : FONT_24, C_TEXT,
+                              land ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
     lv_label_set_long_mode(nav_dist_lbl_, LV_LABEL_LONG_DOT);
 
     nav_dir_lbl_ = MakeLabel(card, shownStreet.c_str(), land ? 112 : 8, land ? 68 : 160,
@@ -1177,9 +1336,8 @@ void NovaDisplay::BuildNav() {
         }
         MakeLabel(trip, titles[i], i * col + 2, 2, col - 4, 12, FONT_10, C_MUTED,
                   LV_TEXT_ALIGN_CENTER);
-        *values[i] = MakeLabel(trip, initv[i][0] ? initv[i] : "-", i * col + 2,
-                               land ? 15 : 17, col - 4, 18, FONT_12, C_TEXT,
-                               LV_TEXT_ALIGN_CENTER);
+        *values[i] = MakeLabel(trip, initv[i][0] ? initv[i] : "-", i * col + 2, land ? 15 : 17,
+                               col - 4, 18, FONT_12, C_TEXT, LV_TEXT_ALIGN_CENTER);
         lv_label_set_long_mode(*values[i], LV_LABEL_LONG_SCROLL_CIRCULAR);
     }
 
@@ -1187,7 +1345,10 @@ void NovaDisplay::BuildNav() {
 }
 
 void NovaDisplay::BuildBtMusic() {
-    if (music_timer_) { lv_timer_del(music_timer_); music_timer_ = nullptr; }
+    if (music_timer_) {
+        lv_timer_del(music_timer_);
+        music_timer_ = nullptr;
+    }
 
     lv_obj_t* root = NewRoot();
     lv_obj_set_style_bg_color(root, C_BG, LV_PART_MAIN);
@@ -1195,10 +1356,12 @@ void NovaDisplay::BuildBtMusic() {
 
     std::string title = "--", artist = "--";
     bool playing = false;
-    if (callbacks_.get_ble_music) callbacks_.get_ble_music(title, artist, playing);
+    if (callbacks_.get_ble_music)
+        callbacks_.get_ble_music(title, artist, playing);
     bool connected = false;
     std::string ble_name, ble_mac;
-    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, ble_name, ble_mac);
+    if (callbacks_.get_ble_status)
+        callbacks_.get_ble_status(connected, ble_name, ble_mac);
 
     if (!connected || title.empty() || title == "--") {
         title = connected ? "Tidak ada musik" : "HP tidak terhubung";
@@ -1244,10 +1407,12 @@ void NovaDisplay::BuildBtMusic() {
     int bar_top = art_h - 8;
     int bar_gap = 2;
     int bar_w = (art_w - 16) / 17 - bar_gap;
-    if (bar_w < 3) bar_w = 3;
+    if (bar_w < 3)
+        bar_w = 3;
     int rows = land ? 7 : 9;
     int seg_h = (art_h - 32) / rows - 1;
-    if (seg_h < 3) seg_h = 3;
+    if (seg_h < 3)
+        seg_h = 3;
     int step = seg_h + 1;
     music_bar_rows_ = rows;
     for (int i = 0; i < 17; i++) {
@@ -1274,8 +1439,8 @@ void NovaDisplay::BuildBtMusic() {
     music_title_lbl_ = MakeLabel(root, title.c_str(), info_x, title_y, info_w, 22,
                                  land ? FONT_14 : FONT_16, C_TEXT, LV_TEXT_ALIGN_CENTER);
     lv_label_set_long_mode(music_title_lbl_, LV_LABEL_LONG_DOT);
-    music_artist_lbl_ = MakeLabel(root, artist.c_str(), info_x, title_y + (land ? 19 : 24),
-                                  info_w, 16, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
+    music_artist_lbl_ = MakeLabel(root, artist.c_str(), info_x, title_y + (land ? 19 : 24), info_w,
+                                  16, FONT_12, C_MUTED, LV_TEXT_ALIGN_CENTER);
     lv_label_set_long_mode(music_artist_lbl_, LV_LABEL_LONG_DOT);
 
     auto ctl = [&](int x, int y, int w, int h, int rad, const char* sym, lv_color_t bg,
@@ -1290,29 +1455,36 @@ void NovaDisplay::BuildBtMusic() {
         lv_obj_set_style_text_color(l, fg, 0);
         lv_obj_center(l);
         lv_obj_set_user_data(b, (void*)(intptr_t)cmd);
-        lv_obj_add_event_cb(b, [](lv_event_t* e) {
-            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-            auto* target = (lv_obj_t*)lv_event_get_current_target(e);
-            int cmd = (int)(intptr_t)lv_obj_get_user_data(target);
-            if (!self) return;
-            if (cmd == 1) {
-                self->music_playing_ = !self->music_playing_;
-                if (self->music_play_lbl_) {
-                    lv_label_set_text(self->music_play_lbl_,
-                                      self->music_playing_ ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
-                    lv_obj_center(self->music_play_lbl_);
+        lv_obj_add_event_cb(
+            b,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                auto* target = (lv_obj_t*)lv_event_get_current_target(e);
+                int cmd = (int)(intptr_t)lv_obj_get_user_data(target);
+                if (!self)
+                    return;
+                if (cmd == 1) {
+                    self->music_playing_ = !self->music_playing_;
+                    if (self->music_play_lbl_) {
+                        lv_label_set_text(self->music_play_lbl_, self->music_playing_
+                                                                     ? MATERIAL_SYMBOLS_PAUSE
+                                                                     : MATERIAL_SYMBOLS_PLAY_ARROW);
+                        lv_obj_center(self->music_play_lbl_);
+                    }
+                    if (self->music_art_ && lv_obj_is_valid(self->music_art_) &&
+                        !NovaDisplay::IsEpaperTheme(self->ui_theme_mode_)) {
+                        lv_color_t acc = self->music_playing_ ? C_CYAN : C_AMBER;
+                        lv_obj_set_style_border_color(self->music_art_, acc, 0);
+                        lv_obj_set_style_bg_color(target, acc, 0);
+                        lv_obj_set_style_border_color(target, acc, 0);
+                    }
                 }
-                if (self->music_art_ && lv_obj_is_valid(self->music_art_) &&
-                    !NovaDisplay::IsEpaperTheme(self->ui_theme_mode_)) {
-                    lv_color_t acc = self->music_playing_ ? C_CYAN : C_AMBER;
-                    lv_obj_set_style_border_color(self->music_art_, acc, 0);
-                    lv_obj_set_style_bg_color(target, acc, 0);
-                    lv_obj_set_style_border_color(target, acc, 0);
-                }
-            }
-            if (self->callbacks_.ble_music_control) self->callbacks_.ble_music_control(cmd);
-            if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-        }, LV_EVENT_CLICKED, this);
+                if (self->callbacks_.ble_music_control)
+                    self->callbacks_.ble_music_control(cmd);
+                if (self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+            },
+            LV_EVENT_CLICKED, this);
         return l;
     };
 
@@ -1322,7 +1494,7 @@ void NovaDisplay::BuildBtMusic() {
     int play_h = land ? 38 : 46;
     int side_w = land ? 46 : 44;
     int side_h = land ? 36 : 42;
-    int vol_w  = land ? 40 : 34;
+    int vol_w = land ? 40 : 34;
     int side_y = ctl_y + (play_h - side_h) / 2;
 
     lv_color_t play_bg = is_epaper ? C_TEXT : active_accent;
@@ -1330,65 +1502,71 @@ void NovaDisplay::BuildBtMusic() {
     music_play_lbl_ = ctl(cx - play_w / 2, ctl_y, play_w, play_h, 14,
                           music_playing_ ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW,
                           play_bg, play_bg, play_fg, 1);
-    ctl(cx - play_w / 2 - 6 - side_w, side_y, side_w, side_h, 12,
-        MATERIAL_SYMBOLS_SKIP_PREVIOUS, C_PANEL_2, C_BORDER, C_TEXT, 2);
-    ctl(cx + play_w / 2 + 6, side_y, side_w, side_h, 12,
-        MATERIAL_SYMBOLS_SKIP_NEXT, C_PANEL_2, C_BORDER, C_TEXT, 3);
-    ctl(6, side_y, vol_w, side_h, 10,
-        MATERIAL_SYMBOLS_VOLUME_DOWN, C_PANEL_2, C_BORDER, C_MUTED, 5);
-    ctl(width_ - 6 - vol_w, side_y, vol_w, side_h, 10,
-        MATERIAL_SYMBOLS_VOLUME_UP, C_PANEL_2, C_BORDER, C_MUTED, 4);
+    ctl(cx - play_w / 2 - 6 - side_w, side_y, side_w, side_h, 12, MATERIAL_SYMBOLS_SKIP_PREVIOUS,
+        C_PANEL_2, C_BORDER, C_TEXT, 2);
+    ctl(cx + play_w / 2 + 6, side_y, side_w, side_h, 12, MATERIAL_SYMBOLS_SKIP_NEXT, C_PANEL_2,
+        C_BORDER, C_TEXT, 3);
+    ctl(6, side_y, vol_w, side_h, 10, MATERIAL_SYMBOLS_VOLUME_DOWN, C_PANEL_2, C_BORDER, C_MUTED,
+        5);
+    ctl(width_ - 6 - vol_w, side_y, vol_w, side_h, 10, MATERIAL_SYMBOLS_VOLUME_UP, C_PANEL_2,
+        C_BORDER, C_MUTED, 4);
 
-    music_timer_ = lv_timer_create([](lv_timer_t* t) {
-        auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
-        if (!self || self->GetCurrentPage() != PAGE_BT_MUSIC) {
-            if (self) self->music_timer_ = nullptr;
-            lv_timer_del(t);
-            return;
-        }
-        static unsigned frame = 0;
-        frame++;
-        // Live BLE track refresh every ~1.2s (15 ticks @ 80ms)
-        if ((frame % 15) == 0 && self->callbacks_.get_ble_music) {
-            std::string t_str, a_str;
-            bool is_play = false;
-            if (self->callbacks_.get_ble_music(t_str, a_str, is_play) &&
-                !t_str.empty() && t_str != "--") {
-                if (self->music_title_lbl_ && lv_obj_is_valid(self->music_title_lbl_)) {
-                    lv_label_set_text(self->music_title_lbl_, t_str.c_str());
-                }
-                if (self->music_artist_lbl_ && lv_obj_is_valid(self->music_artist_lbl_)) {
-                    lv_label_set_text(self->music_artist_lbl_, a_str.empty() ? "HP Musik" : a_str.c_str());
-                }
-                if (is_play != self->music_playing_) {
-                    self->music_playing_ = is_play;
-                    if (self->music_play_lbl_ && lv_obj_is_valid(self->music_play_lbl_)) {
-                        lv_label_set_text(self->music_play_lbl_,
-                                          is_play ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
-                        lv_obj_center(self->music_play_lbl_);
+    music_timer_ = lv_timer_create(
+        [](lv_timer_t* t) {
+            auto* self = static_cast<NovaDisplay*>(lv_timer_get_user_data(t));
+            if (!self || self->GetCurrentPage() != PAGE_BT_MUSIC) {
+                if (self)
+                    self->music_timer_ = nullptr;
+                lv_timer_del(t);
+                return;
+            }
+            static unsigned frame = 0;
+            frame++;
+            // Live BLE track refresh every ~1.2s (15 ticks @ 80ms)
+            if ((frame % 15) == 0 && self->callbacks_.get_ble_music) {
+                std::string t_str, a_str;
+                bool is_play = false;
+                if (self->callbacks_.get_ble_music(t_str, a_str, is_play) && !t_str.empty() &&
+                    t_str != "--") {
+                    if (self->music_title_lbl_ && lv_obj_is_valid(self->music_title_lbl_)) {
+                        lv_label_set_text(self->music_title_lbl_, t_str.c_str());
+                    }
+                    if (self->music_artist_lbl_ && lv_obj_is_valid(self->music_artist_lbl_)) {
+                        lv_label_set_text(self->music_artist_lbl_,
+                                          a_str.empty() ? "HP Musik" : a_str.c_str());
+                    }
+                    if (is_play != self->music_playing_) {
+                        self->music_playing_ = is_play;
+                        if (self->music_play_lbl_ && lv_obj_is_valid(self->music_play_lbl_)) {
+                            lv_label_set_text(
+                                self->music_play_lbl_,
+                                is_play ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
+                            lv_obj_center(self->music_play_lbl_);
+                        }
                     }
                 }
             }
-        }
-        const float phase = (frame % 120) * 0.08f;
-        int maxRows = self->music_bar_rows_;
-        for (int i = 0; i < 17; ++i) {
-            float wave = 0.5f + 0.5f * sinf(i * 1.41f - phase * 6.0f);
-            float beat = 0.65f + 0.35f * cosf(phase * 11.0f + i * 0.32f);
-            int height = self->music_playing_ ? 1 + int((maxRows - 1) * wave * beat) : 1;
-            for (int j = 0; j < maxRows; ++j) {
-                lv_obj_t* seg = self->music_bars_[i][j];
-                if (!seg) continue;
-                lv_obj_set_style_bg_opa(seg, j < height ? LV_OPA_COVER : LV_OPA_10, 0);
+            const float phase = (frame % 120) * 0.08f;
+            int maxRows = self->music_bar_rows_;
+            for (int i = 0; i < 17; ++i) {
+                float wave = 0.5f + 0.5f * sinf(i * 1.41f - phase * 6.0f);
+                float beat = 0.65f + 0.35f * cosf(phase * 11.0f + i * 0.32f);
+                int height = self->music_playing_ ? 1 + int((maxRows - 1) * wave * beat) : 1;
+                for (int j = 0; j < maxRows; ++j) {
+                    lv_obj_t* seg = self->music_bars_[i][j];
+                    if (!seg)
+                        continue;
+                    lv_obj_set_style_bg_opa(seg, j < height ? LV_OPA_COVER : LV_OPA_10, 0);
+                }
             }
-        }
-    }, 80, this);
+        },
+        80, this);
 
     MakeBottomNav(root, PAGE_BT_MUSIC);
 }
 
 void NovaDisplay::BuildNotif() {
-    static int s_notif_filter = 0; // 0: Semua, 1: Bayar/QRIS, 2: Chat, 3: Lainnya
+    static int s_notif_filter = 0;  // 0: Semua, 1: Bayar/QRIS, 2: Chat, 3: Lainnya
     lv_obj_t* root = NewRoot();
     MakeHeader(root, "Notifikasi HP");
 
@@ -1402,35 +1580,44 @@ void NovaDisplay::BuildNotif() {
         int card_y = 38;
         int card_h = is_land ? 164 : 236;
         lv_obj_t* card = MakePanel(root, content_x, card_y, content_w, card_h, C_PANEL, C_CYAN, 12);
-        MakeIcon(card, ICON_CHAT, is_land ? 20 : (content_w / 2 - 24), is_land ? 30 : 40, C_CYAN, 48);
+        MakeIcon(card, ICON_CHAT, is_land ? 20 : (content_w / 2 - 24), is_land ? 30 : 40, C_CYAN,
+                 48);
 
         int text_x = is_land ? 80 : 10;
         int text_w = is_land ? (content_w - 90) : (content_w - 20);
 
-        MakeCenteredLabel(card, "Tidak Ada Notifikasi", text_x, is_land ? 36 : 100, text_w, 24, FONT_16, C_TEXT);
-        MakeCenteredLabel(card, "Notifikasi baru dari HP (WhatsApp, QRIS, SMS, dll)\nakan langsung tampil di sini.",
-                          text_x, is_land ? 66 : 130, text_w, 48, FONT_10, C_MUTED);
+        MakeCenteredLabel(card, "Tidak Ada Notifikasi", text_x, is_land ? 36 : 100, text_w, 24,
+                          FONT_16, C_TEXT);
+        MakeCenteredLabel(
+            card,
+            "Notifikasi baru dari HP (WhatsApp, QRIS, SMS, dll)\nakan langsung tampil di sini.",
+            text_x, is_land ? 66 : 130, text_w, 48, FONT_10, C_MUTED);
     } else {
         auto classify_notif = [](const std::string& app, const std::string& title,
                                  const std::string& msg) -> int {
             std::string pay_k, pay_a;
-            if (CheckAndExtractPayment(app, title, msg, pay_k, pay_a)) return 1; // Bayar/QRIS
+            if (CheckAndExtractPayment(app, title, msg, pay_k, pay_a))
+                return 1;  // Bayar/QRIS
             std::string low = app + " " + title;
-            for (char& c : low) c = (char)tolower((unsigned char)c);
+            for (char& c : low)
+                c = (char)tolower((unsigned char)c);
             if (low.find("qris") != std::string::npos || low.find("dana") != std::string::npos ||
                 low.find("gopay") != std::string::npos || low.find("ovo") != std::string::npos ||
                 low.find("bca") != std::string::npos || low.find("bri") != std::string::npos ||
                 low.find("mandiri") != std::string::npos || low.find("jago") != std::string::npos ||
-                low.find("shopeepay") != std::string::npos || low.find("transfer") != std::string::npos) {
+                low.find("shopeepay") != std::string::npos ||
+                low.find("transfer") != std::string::npos) {
                 return 1;
             }
-            if (low.find("whatsapp") != std::string::npos || low.find("telegram") != std::string::npos ||
-                low.find("sms") != std::string::npos || low.find("pesan") != std::string::npos ||
-                low.find("message") != std::string::npos || low.find("messenger") != std::string::npos ||
+            if (low.find("whatsapp") != std::string::npos ||
+                low.find("telegram") != std::string::npos || low.find("sms") != std::string::npos ||
+                low.find("pesan") != std::string::npos ||
+                low.find("message") != std::string::npos ||
+                low.find("messenger") != std::string::npos ||
                 low.find("instagram") != std::string::npos) {
-                return 2; // Chat
+                return 2;  // Chat
             }
-            return 3; // Lainnya
+            return 3;  // Lainnya
         };
 
         // Top filter chips (4 tabs)
@@ -1451,16 +1638,22 @@ void NovaDisplay::BuildNotif() {
             lv_obj_set_style_text_color(cl, active ? C_BG : C_TEXT, 0);
             lv_obj_center(cl);
             lv_obj_set_user_data(chip, (void*)(intptr_t)f);
-            lv_obj_add_event_cb(chip, [](lv_event_t* e) {
-                if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                int next_f = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
-                s_notif_filter = next_f;
-                if (self) {
-                    if (self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                    self->BuildNotif();
-                }
-            }, LV_EVENT_CLICKED, this);
+            lv_obj_add_event_cb(
+                chip,
+                [](lv_event_t* e) {
+                    if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+                        return;
+                    auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                    int next_f = (int)(intptr_t)lv_obj_get_user_data(
+                        (lv_obj_t*)lv_event_get_current_target(e));
+                    s_notif_filter = next_f;
+                    if (self) {
+                        if (self->callbacks_.trigger_click)
+                            self->callbacks_.trigger_click();
+                        self->BuildNotif();
+                    }
+                },
+                LV_EVENT_CLICKED, this);
         }
 
         int list_y = 62;
@@ -1480,8 +1673,11 @@ void NovaDisplay::BuildNotif() {
         int max_scan = std::min(notif_count, 20);
         for (int i = 0; i < max_scan && matched < 10; ++i) {
             std::string app, title, msg, time;
-            if (!callbacks_.get_ble_notif_at || !callbacks_.get_ble_notif_at(i, app, title, msg, time)) continue;
-            if (s_notif_filter == 0 || classify_notif(app, title, msg) == s_notif_filter) matched++;
+            if (!callbacks_.get_ble_notif_at ||
+                !callbacks_.get_ble_notif_at(i, app, title, msg, time))
+                continue;
+            if (s_notif_filter == 0 || classify_notif(app, title, msg) == s_notif_filter)
+                matched++;
         }
 
         lv_obj_t* hbar = lv_obj_create(list);
@@ -1498,28 +1694,36 @@ void NovaDisplay::BuildNotif() {
         if (s_notif_filter == 0) {
             snprintf(cnt_str, sizeof(cnt_str), "%d Notifikasi Terbaru", matched);
         } else {
-            snprintf(cnt_str, sizeof(cnt_str), "%d %s (dari %d)", matched, kFilterNames[s_notif_filter], notif_count);
+            snprintf(cnt_str, sizeof(cnt_str), "%d %s (dari %d)", matched,
+                     kFilterNames[s_notif_filter], notif_count);
         }
         MakeLabel(hbar, cnt_str, 8, 4, content_w - 72, 16, FONT_10, C_CYAN);
-        MakeButton(hbar, "HAPUS", content_w - 60, 2, 54, 20,
-                   C_PANEL, C_RED, C_RED, FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       if (self && self->callbacks_.clear_ble_notifs) {
-                           self->callbacks_.clear_ble_notifs();
-                           self->BuildNotif();
-                       }
-                   }, this);
+        MakeButton(
+            hbar, "HAPUS", content_w - 60, 2, 54, 20, C_PANEL, C_RED, C_RED, FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self && self->callbacks_.clear_ble_notifs) {
+                    self->callbacks_.clear_ble_notifs();
+                    self->BuildNotif();
+                }
+            },
+            this);
 
-        struct NotifClickCtx { NovaDisplay* self; int idx; };
+        struct NotifClickCtx {
+            NovaDisplay* self;
+            int idx;
+        };
         int cur_y = 32;
         int rendered = 0;
         for (int i = 0; i < max_scan && rendered < 10; ++i) {
             std::string app, title, msg, time;
-            if (!callbacks_.get_ble_notif_at || !callbacks_.get_ble_notif_at(i, app, title, msg, time)) continue;
+            if (!callbacks_.get_ble_notif_at ||
+                !callbacks_.get_ble_notif_at(i, app, title, msg, time))
+                continue;
 
             int cat = classify_notif(app, title, msg);
-            if (s_notif_filter != 0 && cat != s_notif_filter) continue;
+            if (s_notif_filter != 0 && cat != s_notif_filter)
+                continue;
             rendered++;
 
             uint32_t border_color = 0x38BDF8;
@@ -1527,7 +1731,8 @@ void NovaDisplay::BuildNotif() {
             if (cat == 1) {
                 border_color = 0x10B981;
                 cat_tag = "QRIS/BAYAR";
-            } else if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos) {
+            } else if (app.find("WhatsApp") != std::string::npos ||
+                       app.find("WA") != std::string::npos) {
                 border_color = 0x10B981;
             } else if (app.find("Telegram") != std::string::npos) {
                 border_color = 0x0284C7;
@@ -1539,7 +1744,8 @@ void NovaDisplay::BuildNotif() {
 
             int ncard_h = 84;
             lv_color_t accent_col = is_epaper ? C_BORDER : lv_color_hex(border_color);
-            lv_obj_t* ncard = MakePanel(list, 0, cur_y, content_w, ncard_h, C_PANEL, accent_col, 10);
+            lv_obj_t* ncard =
+                MakePanel(list, 0, cur_y, content_w, ncard_h, C_PANEL, accent_col, 10);
             lv_obj_clear_flag(ncard, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_add_flag(ncard, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_flag(ncard, LV_OBJ_FLAG_SCROLL_CHAIN);
@@ -1560,36 +1766,46 @@ void NovaDisplay::BuildNotif() {
                                         is_epaper ? C_TEXT : lv_color_hex(border_color));
             lv_label_set_long_mode(a_lbl, LV_LABEL_LONG_DOT);
             if (!time.empty()) {
-                MakeLabel(ncard, time.c_str(), content_w - 58, 8, 50, 16, FONT_10, C_MUTED, LV_TEXT_ALIGN_RIGHT);
+                MakeLabel(ncard, time.c_str(), content_w - 58, 8, 50, 16, FONT_10, C_MUTED,
+                          LV_TEXT_ALIGN_RIGHT);
             }
 
-            lv_obj_t* s_lbl = MakeLabel(ncard, title.empty() ? "(Tanpa Subjek)" : title.c_str(),
-                                        10, 27, content_w - 20, 18, FONT_12, C_TEXT);
+            lv_obj_t* s_lbl = MakeLabel(ncard, title.empty() ? "(Tanpa Subjek)" : title.c_str(), 10,
+                                        27, content_w - 20, 18, FONT_12, C_TEXT);
             lv_label_set_long_mode(s_lbl, LV_LABEL_LONG_DOT);
-            lv_obj_t* b_lbl = MakeLabel(ncard, msg.empty() ? "(Pesan kosong)" : msg.c_str(),
-                                        10, 46, content_w - 76, 18, FONT_10, C_MUTED);
+            lv_obj_t* b_lbl = MakeLabel(ncard, msg.empty() ? "(Pesan kosong)" : msg.c_str(), 10, 46,
+                                        content_w - 76, 18, FONT_10, C_MUTED);
             lv_label_set_long_mode(b_lbl, LV_LABEL_LONG_DOT);
             if (cat_tag) {
                 MakeLabel(ncard, cat_tag, 10, 64, 86, 14, FONT_10, is_epaper ? C_TEXT : C_MINT);
             }
-            MakeLabel(ncard, "Detail >", content_w - 54, 64, 46, 14, FONT_10, C_CYAN, LV_TEXT_ALIGN_RIGHT);
+            MakeLabel(ncard, "Detail >", content_w - 54, 64, 46, 14, FONT_10, C_CYAN,
+                      LV_TEXT_ALIGN_RIGHT);
 
             auto* ctx = new NotifClickCtx{this, i};
-            lv_obj_add_event_cb(ncard, [](lv_event_t* e) {
-                auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
-                if (c && c->self) c->self->ShowNotificationDetail(c->idx);
-            }, LV_EVENT_CLICKED, ctx);
-            lv_obj_add_event_cb(ncard, [](lv_event_t* e) {
-                auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
-                delete c;
-            }, LV_EVENT_DELETE, ctx);
+            lv_obj_add_event_cb(
+                ncard,
+                [](lv_event_t* e) {
+                    auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
+                    if (c && c->self)
+                        c->self->ShowNotificationDetail(c->idx);
+                },
+                LV_EVENT_CLICKED, ctx);
+            lv_obj_add_event_cb(
+                ncard,
+                [](lv_event_t* e) {
+                    auto* c = static_cast<NotifClickCtx*>(lv_event_get_user_data(e));
+                    delete c;
+                },
+                LV_EVENT_DELETE, ctx);
 
             cur_y += ncard_h + 7;
         }
 
         if (rendered == 0) {
             lv_obj_t* empty_card = MakePanel(list, 0, cur_y, content_w, 64, C_PANEL, C_BORDER, 10);
-            MakeCenteredLabel(empty_card, "Belum ada notifikasi di kategori ini", 8, 22, content_w - 16, 20, FONT_10, C_MUTED);
+            MakeCenteredLabel(empty_card, "Belum ada notifikasi di kategori ini", 8, 22,
+                              content_w - 16, 20, FONT_10, C_MUTED);
         }
     }
 
@@ -1621,13 +1837,19 @@ void NovaDisplay::BuildWeather() {
     lv_obj_t* card = MakePanel(root, content_x, card_y, content_w, card_h, C_PANEL, C_AMBER, 12);
 
     // Weather Icon
-    MakeIcon(card, ICON_WEATHER, is_land ? 16 : (content_w / 2 - 24), is_land ? 16 : 14, C_AMBER, is_land ? 36 : 42);
+    MakeIcon(card, ICON_WEATHER, is_land ? 16 : (content_w / 2 - 24), is_land ? 16 : 14, C_AMBER,
+             is_land ? 36 : 42);
 
     char temp_str[32];
     if (has_w) {
-        snprintf(temp_str, sizeof(temp_str), "%.0f\xC2\xB0" "C", temp);
+        snprintf(temp_str, sizeof(temp_str),
+                 "%.0f\xC2\xB0"
+                 "C",
+                 temp);
     } else {
-        snprintf(temp_str, sizeof(temp_str), "--\xC2\xB0" "C");
+        snprintf(temp_str, sizeof(temp_str),
+                 "--\xC2\xB0"
+                 "C");
     }
 
     int text_x = is_land ? 60 : 0;
@@ -1635,7 +1857,8 @@ void NovaDisplay::BuildWeather() {
 
     // Location / City Name
     std::string loc_str = loc.empty() ? "Smartphone Lokasi" : loc;
-    lv_obj_t* loc_lbl = MakeCenteredLabel(card, loc_str.c_str(), text_x, is_land ? 12 : 58, text_w, 20, FONT_14, C_CYAN);
+    lv_obj_t* loc_lbl = MakeCenteredLabel(card, loc_str.c_str(), text_x, is_land ? 12 : 58, text_w,
+                                          20, FONT_14, C_CYAN);
     lv_label_set_long_mode(loc_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
     // Big Temperature
@@ -1643,29 +1866,35 @@ void NovaDisplay::BuildWeather() {
 
     // Condition
     std::string c_str = cond.empty() ? "Menghubungkan ke HP..." : cond;
-    lv_obj_t* cond_lbl = MakeCenteredLabel(card, c_str.c_str(), text_x, is_land ? 72 : 118, text_w, 20, FONT_14, C_TEXT);
+    lv_obj_t* cond_lbl = MakeCenteredLabel(card, c_str.c_str(), text_x, is_land ? 72 : 118, text_w,
+                                           20, FONT_14, C_TEXT);
     lv_label_set_long_mode(cond_lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
     // Temperature Range & Humidity Cards
     char stat_str[64];
     if (high > 0 || low > 0) {
-        snprintf(stat_str, sizeof(stat_str), "Min %d\xC2\xB0 | Max %d\xC2\xB0  |  Kelembapan %d%%", low, high, hum);
+        snprintf(stat_str, sizeof(stat_str), "Min %d\xC2\xB0 | Max %d\xC2\xB0  |  Kelembapan %d%%",
+                 low, high, hum);
     } else {
         snprintf(stat_str, sizeof(stat_str), "Kelembapan Udara: %d%%", hum);
     }
     MakeCenteredLabel(card, stat_str, 0, is_land ? 98 : 146, content_w, 18, FONT_12, C_CYAN);
 
     // Refresh Button
-    MakeButton(card, "Sinkronkan Cuaca HP", (content_w - 180) / 2, is_land ? 124 : 180, 180, 32,
-               lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_10,
-               [](lv_event_t* e) {
-                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                   if (self && self->callbacks_.ble_sync_request) {
-                       self->callbacks_.ble_sync_request();
-                   }
-                   if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                   if (self) self->BuildWeather();
-               }, this);
+    MakeButton(
+        card, "Sinkronkan Cuaca HP", (content_w - 180) / 2, is_land ? 124 : 180, 180, 32,
+        lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_10,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self && self->callbacks_.ble_sync_request) {
+                self->callbacks_.ble_sync_request();
+            }
+            if (self && self->callbacks_.trigger_click)
+                self->callbacks_.trigger_click();
+            if (self)
+                self->BuildWeather();
+        },
+        this);
 
     MakeBottomNav(root, PAGE_WEATHER);
 }
@@ -1687,7 +1916,8 @@ void NovaDisplay::BuildPhone() {
     int content_x = (width_ - content_w) / 2;
 
     // 1. Phone Status Card (Battery & Network)
-    lv_obj_t* scard = MakePanel(root, content_x, 38, content_w, is_land ? 62 : 72, C_PANEL, C_MINT, 12);
+    lv_obj_t* scard =
+        MakePanel(root, content_x, 38, content_w, is_land ? 62 : 72, C_PANEL, C_MINT, 12);
     MakeIcon(scard, ICON_PHONE, 10, is_land ? 10 : 14, C_MINT, 28);
 
     char bat_txt[64];
@@ -1704,7 +1934,8 @@ void NovaDisplay::BuildPhone() {
     // 2. Actions Card (Dering HP, Remote Kamera, Sinkronisasi)
     int act_y = is_land ? 104 : 116;
     int act_h = is_land ? 100 : 166;
-    lv_obj_t* acard = MakePanel(root, content_x, act_y, content_w, act_h, C_PANEL, lv_color_hex(0xEF4444), 12);
+    lv_obj_t* acard =
+        MakePanel(root, content_x, act_y, content_w, act_h, C_PANEL, lv_color_hex(0xEF4444), 12);
 
     static bool is_ringing = false;
 
@@ -1713,97 +1944,127 @@ void NovaDisplay::BuildPhone() {
         int btn_w = (content_w - 24) / 2;
 
         // Col 1, Row 1: Bunyikan HP
-        MakeButton(acard, is_ringing ? "BUNYIKAN LAGI" : "BUNYIKAN HP", 
-                   8, 10, btn_w, 36,
-                   lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       is_ringing = true;
-                       if (self && self->callbacks_.ble_find_phone) self->callbacks_.ble_find_phone(true);
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, is_ringing ? "BUNYIKAN LAGI" : "BUNYIKAN HP", 8, 10, btn_w, 36,
+            lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                is_ringing = true;
+                if (self && self->callbacks_.ble_find_phone)
+                    self->callbacks_.ble_find_phone(true);
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
 
         // Col 2, Row 1: Hentikan Dering
-        MakeButton(acard, "HENTIKAN DERING", 
-                   16 + btn_w, 10, btn_w, 36,
-                   lv_color_hex(0x3B1219), lv_color_hex(0xEF4444), lv_color_hex(0xEF4444), FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       is_ringing = false;
-                       if (self && self->callbacks_.ble_find_phone) self->callbacks_.ble_find_phone(false);
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, "HENTIKAN DERING", 16 + btn_w, 10, btn_w, 36, lv_color_hex(0x3B1219),
+            lv_color_hex(0xEF4444), lv_color_hex(0xEF4444), FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                is_ringing = false;
+                if (self && self->callbacks_.ble_find_phone)
+                    self->callbacks_.ble_find_phone(false);
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
 
         // Col 1, Row 2: Shutter Kamera
-        MakeButton(acard, "Jepret Foto HP", 
-                   8, 52, btn_w, 36,
-                   lv_color_hex(0x1E1B4B), lv_color_hex(0x818CF8), lv_color_hex(0x818CF8), FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       if (self && self->callbacks_.ble_capture_photo) self->callbacks_.ble_capture_photo();
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                   }, this);
+        MakeButton(
+            acard, "Jepret Foto HP", 8, 52, btn_w, 36, lv_color_hex(0x1E1B4B),
+            lv_color_hex(0x818CF8), lv_color_hex(0x818CF8), FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self && self->callbacks_.ble_capture_photo)
+                    self->callbacks_.ble_capture_photo();
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+            },
+            this);
 
         // Col 2, Row 2: Sinkronisasi
-        MakeButton(acard, "Sinkron HP", 
-                   16 + btn_w, 52, btn_w, 36,
-                   lv_color_hex(0x164E63), C_CYAN, C_CYAN, FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       if (self && self->callbacks_.ble_sync_request) self->callbacks_.ble_sync_request();
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, "Sinkron HP", 16 + btn_w, 52, btn_w, 36, lv_color_hex(0x164E63), C_CYAN, C_CYAN,
+            FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self && self->callbacks_.ble_sync_request)
+                    self->callbacks_.ble_sync_request();
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
     } else {
         // Portrait vertical layout:
         int btn_w = content_w - 20;
 
         // Button 1: BUNYIKAN HP
-        MakeButton(acard, is_ringing ? "BUNYIKAN LAGI HP" : "BUNYIKAN / DERINGKAN HP", 
-                   10, 10, btn_w, 34,
-                   lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_12,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       is_ringing = true;
-                       if (self && self->callbacks_.ble_find_phone) self->callbacks_.ble_find_phone(true);
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, is_ringing ? "BUNYIKAN LAGI HP" : "BUNYIKAN / DERINGKAN HP", 10, 10, btn_w, 34,
+            lv_color_hex(0x13382C), C_MINT, C_MINT, FONT_12,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                is_ringing = true;
+                if (self && self->callbacks_.ble_find_phone)
+                    self->callbacks_.ble_find_phone(true);
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
 
         // Button 2: HENTIKAN DERING
-        MakeButton(acard, "HENTIKAN DERING", 
-                   10, 48, btn_w, 32,
-                   lv_color_hex(0x3B1219), lv_color_hex(0xEF4444), lv_color_hex(0xEF4444), FONT_12,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       is_ringing = false;
-                       if (self && self->callbacks_.ble_find_phone) self->callbacks_.ble_find_phone(false);
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, "HENTIKAN DERING", 10, 48, btn_w, 32, lv_color_hex(0x3B1219),
+            lv_color_hex(0xEF4444), lv_color_hex(0xEF4444), FONT_12,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                is_ringing = false;
+                if (self && self->callbacks_.ble_find_phone)
+                    self->callbacks_.ble_find_phone(false);
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
 
         // Button 3: SHUTTER KAMERA HP
-        MakeButton(acard, "Ambil Foto HP", 
-                   10, 84, btn_w, 32,
-                   lv_color_hex(0x1E1B4B), lv_color_hex(0x818CF8), lv_color_hex(0x818CF8), FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       if (self && self->callbacks_.ble_capture_photo) self->callbacks_.ble_capture_photo();
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                   }, this);
+        MakeButton(
+            acard, "Ambil Foto HP", 10, 84, btn_w, 32, lv_color_hex(0x1E1B4B),
+            lv_color_hex(0x818CF8), lv_color_hex(0x818CF8), FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self && self->callbacks_.ble_capture_photo)
+                    self->callbacks_.ble_capture_photo();
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+            },
+            this);
 
         // Button 4: SINKRONISASI HP
-        MakeButton(acard, "Sinkronkan Data HP", 
-                   10, 120, btn_w, 32,
-                   lv_color_hex(0x164E63), C_CYAN, C_CYAN, FONT_10,
-                   [](lv_event_t* e) {
-                       auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                       if (self && self->callbacks_.ble_sync_request) self->callbacks_.ble_sync_request();
-                       if (self && self->callbacks_.trigger_click) self->callbacks_.trigger_click();
-                       if (self) self->BuildPhone();
-                   }, this);
+        MakeButton(
+            acard, "Sinkronkan Data HP", 10, 120, btn_w, 32, lv_color_hex(0x164E63), C_CYAN, C_CYAN,
+            FONT_10,
+            [](lv_event_t* e) {
+                auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+                if (self && self->callbacks_.ble_sync_request)
+                    self->callbacks_.ble_sync_request();
+                if (self && self->callbacks_.trigger_click)
+                    self->callbacks_.trigger_click();
+                if (self)
+                    self->BuildPhone();
+            },
+            this);
     }
 
     MakeBottomNav(root, PAGE_PHONE);
@@ -1815,35 +2076,50 @@ void NovaDisplay::UpdateNavWidgets(const std::string& dist, const std::string& d
                                    const uint8_t* icon_data) {
     std::string shownTitle = active ? title : "Siap";
     std::string shownStreet = active ? dir : "Mulai navigasi di HP";
-    if (shownTitle.empty()) shownTitle = "Chronos";
-    if (shownStreet.empty()) shownStreet = "Sambungkan HP lewat Chronos";
-    if (nav_text_lbl_) lv_label_set_text(nav_text_lbl_, active ? "RUTE AKTIF" : "STATUS NAVIGASI");
-    if (nav_dist_lbl_) lv_label_set_text(nav_dist_lbl_, shownTitle.c_str());
-    if (nav_dir_lbl_) lv_label_set_text(nav_dir_lbl_, shownStreet.c_str());
-    if (!dist.empty()) nav_last_dist_ = dist;
-    if (!dur.empty()) nav_last_dur_ = dur;
-    if (!eta.empty()) nav_last_eta_ = eta;
+    if (shownTitle.empty())
+        shownTitle = "Chronos";
+    if (shownStreet.empty())
+        shownStreet = "Sambungkan HP lewat Chronos";
+    if (nav_text_lbl_)
+        lv_label_set_text(nav_text_lbl_, active ? "RUTE AKTIF" : "STATUS NAVIGASI");
+    if (nav_dist_lbl_)
+        lv_label_set_text(nav_dist_lbl_, shownTitle.c_str());
+    if (nav_dir_lbl_)
+        lv_label_set_text(nav_dir_lbl_, shownStreet.c_str());
+    if (!dist.empty())
+        nav_last_dist_ = dist;
+    if (!dur.empty())
+        nav_last_dur_ = dur;
+    if (!eta.empty())
+        nav_last_eta_ = eta;
     std::string d = dist.empty() ? nav_last_dist_ : dist;
     std::string eta_display = eta.empty() ? nav_last_eta_ : eta;
     if (d.empty() && !title.empty()) {
         std::string lower = title;
-        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        for (char& ch : lower)
+            ch = (char)tolower((unsigned char)ch);
         if (lower.find("km") != std::string::npos || lower.find(" m") != std::string::npos ||
             (!lower.empty() && (lower.back() == 'm' || lower.back() == 'M')))
             d = title;
     }
     std::string du = dur.empty() ? nav_last_dur_ : dur;
     auto extractDur = [](const std::string& src) -> std::string {
-        if (src.empty()) return "";
+        if (src.empty())
+            return "";
         std::string lower = src;
-        for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+        for (char& ch : lower)
+            ch = (char)tolower((unsigned char)ch);
         const char* keys[] = {"menit", "mnt", "min", "jam", "hr"};
         for (const char* k : keys) {
             size_t p = lower.find(k);
             if (p != std::string::npos) {
                 size_t start = p;
-                while (start > 0 && (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' || lower[start - 1] == '.' || lower[start - 1] == ',')) start--;
-                while (start < p && lower[start] == ' ') start++;
+                while (start > 0 &&
+                       (isdigit((unsigned char)lower[start - 1]) || lower[start - 1] == ' ' ||
+                        lower[start - 1] == '.' || lower[start - 1] == ','))
+                    start--;
+                while (start < p && lower[start] == ' ')
+                    start++;
                 if (start < p) {
                     return src.substr(start, p + strlen(k) - start);
                 }
@@ -1851,15 +2127,21 @@ void NovaDisplay::UpdateNavWidgets(const std::string& dist, const std::string& d
         }
         return "";
     };
-    if (du.empty()) du = extractDur(dir);
-    if (du.empty()) du = extractDur(eta);
-    if (nav_remain_lbl_) lv_label_set_text(nav_remain_lbl_, d.empty() ? "-" : d.c_str());
-    if (nav_dur_lbl_) lv_label_set_text(nav_dur_lbl_, du.empty() ? "-" : du.c_str());
-    if (nav_eta_lbl_) lv_label_set_text(nav_eta_lbl_, eta_display.empty() ? "-" : eta_display.c_str());
+    if (du.empty())
+        du = extractDur(dir);
+    if (du.empty())
+        du = extractDur(eta);
+    if (nav_remain_lbl_)
+        lv_label_set_text(nav_remain_lbl_, d.empty() ? "-" : d.c_str());
+    if (nav_dur_lbl_)
+        lv_label_set_text(nav_dur_lbl_, du.empty() ? "-" : du.c_str());
+    if (nav_eta_lbl_)
+        lv_label_set_text(nav_eta_lbl_, eta_display.empty() ? "-" : eta_display.c_str());
 
-    if (!nav_icon_img_) return;
-    const uint8_t* ic = (has_icon && icon_data) ? icon_data
-                                               : (last_nav_has_icon_ ? last_nav_icon_data_ : nullptr);
+    if (!nav_icon_img_)
+        return;
+    const uint8_t* ic =
+        (has_icon && icon_data) ? icon_data : (last_nav_has_icon_ ? last_nav_icon_data_ : nullptr);
     if ((ic || active) && nav_icon_buf_) {
         if (ic) {
             uint8_t* alpha = nav_icon_buf_;
@@ -1906,9 +2188,11 @@ void NovaDisplay::UpdateNavWidgets(const std::string& dist, const std::string& d
     lv_obj_invalidate(nav_icon_img_);
 }
 
-void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir, const std::string& title,
-                               const std::string& dur, const std::string& eta, const std::string& spd, bool active,
-                               const std::string& maneuver, bool has_icon, const uint8_t* icon_data) {
+void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir,
+                                const std::string& title, const std::string& dur,
+                                const std::string& eta, const std::string& spd, bool active,
+                                const std::string& maneuver, bool has_icon,
+                                const uint8_t* icon_data) {
     lvgl_port_lock(0);
     last_nav_maneuver_ = maneuver;
     last_nav_has_icon_ = has_icon;
@@ -1918,12 +2202,10 @@ void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir,
     if (current_page_ == PAGE_NAV) {
         // Official Chronos updates navText/navDistance/navDirection and the 48x48
         // route bitmap in place (navChanged / navIcChanged); no full screen rebuild.
-        if (!nav_text_lbl_ || !lv_obj_is_valid(nav_text_lbl_) ||
-            !nav_dist_lbl_ || !lv_obj_is_valid(nav_dist_lbl_) ||
-            !nav_dir_lbl_ || !lv_obj_is_valid(nav_dir_lbl_) ||
-            !nav_remain_lbl_ || !lv_obj_is_valid(nav_remain_lbl_) ||
-            !nav_dur_lbl_ || !lv_obj_is_valid(nav_dur_lbl_) ||
-            !nav_eta_lbl_ || !lv_obj_is_valid(nav_eta_lbl_) ||
+        if (!nav_text_lbl_ || !lv_obj_is_valid(nav_text_lbl_) || !nav_dist_lbl_ ||
+            !lv_obj_is_valid(nav_dist_lbl_) || !nav_dir_lbl_ || !lv_obj_is_valid(nav_dir_lbl_) ||
+            !nav_remain_lbl_ || !lv_obj_is_valid(nav_remain_lbl_) || !nav_dur_lbl_ ||
+            !lv_obj_is_valid(nav_dur_lbl_) || !nav_eta_lbl_ || !lv_obj_is_valid(nav_eta_lbl_) ||
             !nav_icon_img_ || !lv_obj_is_valid(nav_icon_img_)) {
             BuildNav();
         } else {
@@ -1933,7 +2215,8 @@ void NovaDisplay::UpdateNavData(const std::string& dist, const std::string& dir,
     lvgl_port_unlock();
 }
 
-void NovaDisplay::UpdateBtMusicData(const std::string& title, const std::string& artist, bool playing) {
+void NovaDisplay::UpdateBtMusicData(const std::string& title, const std::string& artist,
+                                    bool playing) {
     lvgl_port_lock(0);
     music_playing_ = playing;
     if (current_page_ != PAGE_BT_MUSIC) {
@@ -1942,12 +2225,15 @@ void NovaDisplay::UpdateBtMusicData(const std::string& title, const std::string&
     }
     bool connected = false;
     std::string n, m;
-    if (callbacks_.get_ble_status) callbacks_.get_ble_status(connected, n, m);
+    if (callbacks_.get_ble_status)
+        callbacks_.get_ble_status(connected, n, m);
     if (music_title_lbl_ && lv_obj_is_valid(music_title_lbl_)) {
         if (title.empty() || title == "--") {
-            lv_label_set_text(music_title_lbl_, connected ? "Tidak ada musik" : "HP tidak terhubung");
+            lv_label_set_text(music_title_lbl_,
+                              connected ? "Tidak ada musik" : "HP tidak terhubung");
             if (music_artist_lbl_ && lv_obj_is_valid(music_artist_lbl_))
-                lv_label_set_text(music_artist_lbl_, connected ? "Putar musik di HP" : "Sambungkan lewat Chronos");
+                lv_label_set_text(music_artist_lbl_,
+                                  connected ? "Putar musik di HP" : "Sambungkan lewat Chronos");
         } else {
             lv_label_set_text(music_title_lbl_, title.c_str());
             if (music_artist_lbl_ && lv_obj_is_valid(music_artist_lbl_))
@@ -1955,7 +2241,8 @@ void NovaDisplay::UpdateBtMusicData(const std::string& title, const std::string&
         }
     }
     if (music_play_lbl_ && lv_obj_is_valid(music_play_lbl_)) {
-        lv_label_set_text(music_play_lbl_, playing ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
+        lv_label_set_text(music_play_lbl_,
+                          playing ? MATERIAL_SYMBOLS_PAUSE : MATERIAL_SYMBOLS_PLAY_ARROW);
         lv_obj_center(music_play_lbl_);
     }
     lvgl_port_unlock();
@@ -1995,20 +2282,24 @@ void NovaDisplay::ShowIncomingCallAlert(const std::string& caller, bool active) 
 
     MakeIcon(call_alert_modal_, ICON_PHONE, 10, 10, lv_color_hex(0x10B981), 32);
 
-    lv_obj_t* title = MakeLabel(call_alert_modal_, "Panggilan Masuk", 50, 8, modal_w - 60, 20, FONT_14, lv_color_hex(0x10B981));
+    lv_obj_t* title = MakeLabel(call_alert_modal_, "Panggilan Masuk", 50, 8, modal_w - 60, 20,
+                                FONT_14, lv_color_hex(0x10B981));
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
 
     std::string cname = caller.empty() ? "Panggilan Suara" : caller;
-    lv_obj_t* clbl = MakeLabel(call_alert_modal_, cname.c_str(), 50, 32, modal_w - 60, 24, FONT_16, C_TEXT);
+    lv_obj_t* clbl =
+        MakeLabel(call_alert_modal_, cname.c_str(), 50, 32, modal_w - 60, 24, FONT_16, C_TEXT);
     lv_label_set_long_mode(clbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
-    MakeButton(call_alert_modal_, "TUTUP PERINGATAN", 
-               modal_w - 140, modal_h - 38, 130, 28,
-               lv_color_hex(0x047857), lv_color_hex(0x10B981), C_TEXT, FONT_10,
-               [](lv_event_t* e) {
-                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                   if (self) self->ShowIncomingCallAlert("", false);
-               }, this);
+    MakeButton(
+        call_alert_modal_, "TUTUP PERINGATAN", modal_w - 140, modal_h - 38, 130, 28,
+        lv_color_hex(0x047857), lv_color_hex(0x10B981), C_TEXT, FONT_10,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->ShowIncomingCallAlert("", false);
+        },
+        this);
 
     lvgl_port_unlock();
 }
@@ -2043,7 +2334,8 @@ void NovaDisplay::ShowFindWatchAlert(bool active) {
     lv_obj_set_style_bg_opa(find_watch_modal_, LV_OPA_80, 0);
     lv_obj_set_style_border_width(find_watch_modal_, 0, 0);
 
-    lv_obj_t* card = MakePanel(find_watch_modal_, 0, 0, modal_w, modal_h, lv_color_hex(0x270707), lv_color_hex(0xEF4444), 16);
+    lv_obj_t* card = MakePanel(find_watch_modal_, 0, 0, modal_w, modal_h, lv_color_hex(0x270707),
+                               lv_color_hex(0xEF4444), 16);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_border_width(card, 2, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
@@ -2056,29 +2348,35 @@ void NovaDisplay::ShowFindWatchAlert(bool active) {
     lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 8);
 
     // Single-line non-overlapping Title
-    MakeCenteredLabel(card, "PENCARIAN SMARTPHONE", 0, 32, modal_w - 20, 20, FONT_12, lv_color_hex(0xEF4444));
+    MakeCenteredLabel(card, "PENCARIAN SMARTPHONE", 0, 32, modal_w - 20, 20, FONT_12,
+                      lv_color_hex(0xEF4444));
 
     // Subtitle 1
-    MakeCenteredLabel(card, "Perangkat ini sedang dicari dari HP", 0, 56, modal_w - 20, 16, FONT_10, lv_color_white());
+    MakeCenteredLabel(card, "Perangkat ini sedang dicari dari HP", 0, 56, modal_w - 20, 16, FONT_10,
+                      lv_color_white());
 
     // Subtitle 2
-    MakeCenteredLabel(card, "Tekan tombol untuk mematikan alarm", 0, 74, modal_w - 20, 16, FONT_10, C_MUTED);
+    MakeCenteredLabel(card, "Tekan tombol untuk mematikan alarm", 0, 74, modal_w - 20, 16, FONT_10,
+                      C_MUTED);
 
     // Clear distinct button
     int btn_w = modal_w - 36;
-    MakeButton(card, "SAYA DI SINI (HENTIKAN)", 18, modal_h - 48, btn_w, 36,
-               lv_color_hex(0xDC2626), lv_color_hex(0xF87171), lv_color_white(), FONT_12,
-               [](lv_event_t* e) {
-                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                   if (self) {
-                       self->ShowFindWatchAlert(false);
-                   }
-               }, this);
+    MakeButton(
+        card, "SAYA DI SINI (HENTIKAN)", 18, modal_h - 48, btn_w, 36, lv_color_hex(0xDC2626),
+        lv_color_hex(0xF87171), lv_color_white(), FONT_12,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self) {
+                self->ShowFindWatchAlert(false);
+            }
+        },
+        this);
 
     lvgl_port_unlock();
 }
 
-void NovaDisplay::UpdateWeatherFull(float temp, const std::string& cond, int hum, const std::string& loc, int high, int low) {
+void NovaDisplay::UpdateWeatherFull(float temp, const std::string& cond, int hum,
+                                    const std::string& loc, int high, int low) {
     lvgl_port_lock(0);
     chronos_temp_ = temp;
     chronos_cond_ = cond;
@@ -2117,7 +2415,8 @@ void NovaDisplay::UpdateNotif() {
             lv_obj_clear_flag(top_notif_label_, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_label_set_text(top_notif_label_, "");
-            lv_obj_set_style_text_color(top_notif_icon_, lv_color_hex(GetEffectiveHeaderIconColor()), LV_PART_MAIN);
+            lv_obj_set_style_text_color(top_notif_icon_,
+                                        lv_color_hex(GetEffectiveHeaderIconColor()), LV_PART_MAIN);
             lv_obj_add_flag(top_notif_label_, LV_OBJ_FLAG_HIDDEN);
         }
         lv_obj_clear_flag(top_notif_btn_, LV_OBJ_FLAG_HIDDEN);
@@ -2138,7 +2437,8 @@ void NovaDisplay::DismissNotificationDetail() {
 }
 
 void NovaDisplay::ShowNotificationDetail(int notif_idx) {
-    if (!callbacks_.get_ble_notif_at) return;
+    if (!callbacks_.get_ble_notif_at)
+        return;
 
     std::string app, title, msg, time;
     if (!callbacks_.get_ble_notif_at(notif_idx, app, title, msg, time)) {
@@ -2167,12 +2467,17 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     int card_h = is_land ? 224 : 290;
 
     uint32_t border_color = lv_color_to_int(C_CYAN);
-    if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos) border_color = 0x10B981;
-    else if (app.find("Telegram") != std::string::npos) border_color = 0x0284C7;
-    else if (app.find("Instagram") != std::string::npos) border_color = 0xEC4899;
-    else if (app.find("YouTube") != std::string::npos) border_color = 0xEF4444;
+    if (app.find("WhatsApp") != std::string::npos || app.find("WA") != std::string::npos)
+        border_color = 0x10B981;
+    else if (app.find("Telegram") != std::string::npos)
+        border_color = 0x0284C7;
+    else if (app.find("Instagram") != std::string::npos)
+        border_color = 0xEC4899;
+    else if (app.find("YouTube") != std::string::npos)
+        border_color = 0xEF4444;
 
-    lv_obj_t* card = MakePanel(notif_detail_modal_, 0, 0, card_w, card_h, C_PANEL, lv_color_hex(border_color), 12);
+    lv_obj_t* card = MakePanel(notif_detail_modal_, 0, 0, card_w, card_h, C_PANEL,
+                               lv_color_hex(border_color), 12);
     lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -2185,7 +2490,8 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     lv_image_set_scale(dicon, (256 * 20) / diw);
     lv_obj_set_size(dicon, 20, 20);
     lv_obj_set_pos(dicon, 10, 10);
-    MakeLabel(card, app.empty() ? "Notifikasi" : app.c_str(), 32, 10, card_w - 90, 18, FONT_12, lv_color_hex(border_color));
+    MakeLabel(card, app.empty() ? "Notifikasi" : app.c_str(), 32, 10, card_w - 90, 18, FONT_12,
+              lv_color_hex(border_color));
     if (!time.empty()) {
         MakeLabel(card, time.c_str(), card_w - 74, 10, 40, 16, FONT_10, C_MUTED);
     }
@@ -2199,10 +2505,14 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     lv_label_set_text(close_lbl, MATERIAL_SYMBOLS_CLOSE);
     lv_obj_set_style_text_color(close_lbl, lv_color_hex(0xEF4444), 0);
     lv_obj_center(close_lbl);
-    lv_obj_add_event_cb(close_btn, [](lv_event_t* e) {
-        auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-        if (self) self->DismissNotificationDetail();
-    }, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(
+        close_btn,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->DismissNotificationDetail();
+        },
+        LV_EVENT_CLICKED, this);
 
     // Divider line
     lv_obj_t* div = lv_obj_create(card);
@@ -2239,12 +2549,14 @@ void NovaDisplay::ShowNotificationDetail(int notif_idx) {
     lv_label_set_text(msg_lbl, msg.empty() ? "(Pesan kosong)" : msg.c_str());
 
     // Bottom action: Close button
-    MakeButton(card, "TUTUP DETAIL", 10, card_h - 38, card_w - 20, 30,
-               C_PANEL_2, C_CYAN, C_TEXT, FONT_12,
-               [](lv_event_t* e) {
-                   auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
-                   if (self) self->DismissNotificationDetail();
-               }, this);
+    MakeButton(
+        card, "TUTUP DETAIL", 10, card_h - 38, card_w - 20, 30, C_PANEL_2, C_CYAN, C_TEXT, FONT_12,
+        [](lv_event_t* e) {
+            auto* self = static_cast<NovaDisplay*>(lv_event_get_user_data(e));
+            if (self)
+                self->DismissNotificationDetail();
+        },
+        this);
 
     lvgl_port_unlock();
 }

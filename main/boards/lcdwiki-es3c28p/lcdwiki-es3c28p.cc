@@ -33,7 +33,9 @@
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
+#include <esp_attr.h>
 #include <esp_heap_caps.h>
+#include <esp_system.h>
 #include <esp_lcd_ili9341.h>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_ops.h>
@@ -58,6 +60,11 @@
 #include <sys/stat.h>
 
 #define TAG "LCDWikiES3C28P"
+
+// Preserved across software esp_restart() so in-place mode switches between
+// XiaoZhi and Nova OS / Chronchi skip the power-on welcome screen.
+RTC_NOINIT_ATTR static uint32_t s_skip_boot_welcome_magic;
+constexpr uint32_t kSkipBootWelcomeMagic = 0x5A17BEEF;
 
 class SdCardManager {
 public:
@@ -1451,6 +1458,14 @@ private:
     NovaDisplay* nova_display_ = nullptr;
     bool nova_mode_ = false;
     int boot_mode_ = 0;
+    lv_obj_t* boot_welcome_overlay_ = nullptr;
+    lv_obj_t* boot_welcome_content_ = nullptr;
+    lv_obj_t* boot_welcome_arrow_ = nullptr;
+    int16_t boot_welcome_drag_start_y_ = 0;
+    int16_t boot_welcome_cur_y_ = 0;
+    int16_t boot_welcome_height_ = DISPLAY_HEIGHT;
+    int16_t boot_welcome_arrow_base_y_ = 0;
+    bool boot_welcome_dismissing_ = false;
     SdCardManager sd_card_manager_;
     struct PayVoiceQueueItem {
         uint64_t amount;
@@ -2127,7 +2142,8 @@ private:
             if (fx_id > 0 && pay_voice_active_.load()) {
                 continue;
             }
-            if (fx_id == -1 && YouTubeAudioPoller::GetInstance().IsPlaying()) {
+            if (fx_id == -1 && (pay_voice_active_.load() ||
+                                YouTubeAudioPoller::GetInstance().IsPlaying())) {
                 continue;
             }
             auto codec = GetAudioCodec();
@@ -2218,14 +2234,29 @@ private:
             out.push_back("rupiah");
             return;
         }
-        if (amount >= 1000000000ULL) {
-            amount %= 1000000000ULL;
+        // Cap at 999.999.999.999 since we only have clips up to "juta" (expressed via "ribu juta")
+        if (amount >= 1000000000000ULL) {
+            out.push_back("rupiah");
+            return;
         }
-        uint32_t jutaan = (uint32_t)(amount / 1000000ULL);
+        uint64_t total_juta = amount / 1000000ULL;
         uint32_t ribuan = (uint32_t)((amount / 1000ULL) % 1000ULL);
         uint32_t satuan = (uint32_t)(amount % 1000ULL);
-        if (jutaan > 0) {
-            AppendHundredsId(jutaan, out);
+        if (total_juta >= 1000ULL) {
+            uint32_t ribu_juta = (uint32_t)(total_juta / 1000ULL);
+            uint32_t rem_juta = (uint32_t)(total_juta % 1000ULL);
+            if (ribu_juta == 1) {
+                out.push_back("seribu");
+            } else {
+                AppendHundredsId(ribu_juta, out);
+                out.push_back("ribu");
+            }
+            if (rem_juta > 0) {
+                AppendHundredsId(rem_juta, out);
+            }
+            out.push_back("juta");
+        } else if (total_juta > 0) {
+            AppendHundredsId((uint32_t)total_juta, out);
             out.push_back("juta");
         }
         if (ribuan > 0) {
@@ -2255,7 +2286,6 @@ private:
                 if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) pay_voice_active_ = false;
                 continue;
             }
-            EnsureNovaAudio();
             auto codec = GetAudioCodec();
             if (!codec) {
                 if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) pay_voice_active_ = false;
@@ -2267,11 +2297,13 @@ private:
                 continue;
             }
             pay_voice_active_ = true;
-            if (item.force_max_vol && prev_vol < 100) {
-                codec->SetOutputVolume(100);
-            }
+            auto& audio_service = Application::GetInstance().GetAudioService();
+            audio_service.MarkOutputActivity();
             if (!codec->output_enabled()) {
                 codec->EnableOutput(true);
+            }
+            if (item.force_max_vol && prev_vol < 100) {
+                codec->SetOutputVolumeTransient(100);
             }
             if (gpio_get_level(AUDIO_CODEC_PA_PIN) != 0) {
                 gpio_set_level(AUDIO_CODEC_PA_PIN, 0);
@@ -2301,17 +2333,19 @@ private:
                         (float)clip->pcm[i0] * (1.0f - frac) + (float)clip->pcm[i0 + 1] * frac;
                     chunk.push_back((int16_t)s);
                     if (chunk.size() >= 480) {
-                        codec->OutputData(chunk);
+                        audio_service.MarkOutputActivity();
+                        codec->OutputRawData(chunk);
                         chunk.clear();
                     }
                     pos += step;
                 }
             }
             if (!chunk.empty()) {
-                codec->OutputData(chunk);
+                audio_service.MarkOutputActivity();
+                codec->OutputRawData(chunk);
             }
             if (item.force_max_vol && prev_vol < 100) {
-                codec->SetOutputVolume(prev_vol);
+                codec->SetOutputVolumeTransient(prev_vol);
             }
             if (uxQueueMessagesWaiting(pay_voice_queue_) == 0) {
                 pay_voice_active_ = false;
@@ -2319,9 +2353,55 @@ private:
         }
     }
 
+    static uint64_t ParsePaymentAmount(const std::string& amount_str) {
+        // Trim leading/trailing non-numeric characters
+        size_t start = 0;
+        while (start < amount_str.size() &&
+               !isdigit((unsigned char)amount_str[start])) {
+            start++;
+        }
+        size_t end = amount_str.size();
+        while (end > start && !isdigit((unsigned char)amount_str[end - 1])) {
+            end--;
+        }
+        if (start >= end) {
+            return 0;
+        }
+        // Detect trailing decimal cents: separator (',' or '.') followed by 1-2 digits at end
+        size_t last_sep = std::string::npos;
+        for (size_t i = end; i > start; --i) {
+            char c = amount_str[i - 1];
+            if (c == ',' || c == '.') {
+                last_sep = i - 1;
+                break;
+            }
+        }
+        size_t parse_end = end;
+        if (last_sep != std::string::npos) {
+            size_t frac_digits = end - last_sep - 1;
+            if (frac_digits >= 1 && frac_digits <= 2) {
+                parse_end = last_sep;
+            }
+        }
+        uint64_t val = 0;
+        constexpr uint64_t kMaxAmount = 999999999999ULL;
+        for (size_t i = start; i < parse_end; ++i) {
+            char c = amount_str[i];
+            if (c >= '0' && c <= '9') {
+                uint64_t digit = (uint64_t)(c - '0');
+                if (val > (kMaxAmount - digit) / 10) {
+                    val = kMaxAmount;
+                    break;
+                }
+                val = val * 10 + digit;
+            }
+        }
+        return val;
+    }
+
     void TriggerSpeakPayment(const std::string& kind, const std::string& amount_str,
                              bool is_preview) {
-        if (!is_preview && IsDndActiveNow()) {
+        if (!is_preview && (IsDndActiveNow() || YouTubeAudioPoller::GetInstance().IsPlaying())) {
             return;
         }
         if (!pay_voice_queue_) {
@@ -2334,24 +2414,278 @@ private:
         if (!pay_voice_queue_)
             return;
 
-        // Parse "Rp 50.000,00" -> 50000
-        uint64_t val = 0;
-        for (char c : amount_str) {
-            if (c == ',')
-                break;
-            if (c >= '0' && c <= '9') {
-                val = val * 10 + (uint64_t)(c - '0');
-            }
-        }
         Settings prefs("nova", false);
         PayVoiceQueueItem item{};
-        item.amount = val;
+        item.amount = ParsePaymentAmount(amount_str);
         item.is_transfer = (kind.find("TRANSFER") != std::string::npos);
         item.is_preview = is_preview;
         item.speed_idx = prefs.GetInt("pay_speed", 1);
         item.force_max_vol = (prefs.GetInt("pay_max_vol", 1) != 0);
-        pay_voice_active_ = true;
-        xQueueSend(pay_voice_queue_, &item, 0);
+        bool prev_active = pay_voice_active_.exchange(true);
+        if (xQueueSend(pay_voice_queue_, &item, 0) != pdTRUE) {
+            if (!prev_active) {
+                pay_voice_active_ = false;
+            }
+        }
+    }
+
+    void StartBootWelcomeArrowAnim() {
+        if (!boot_welcome_arrow_ || !lv_obj_is_valid(boot_welcome_arrow_)) {
+            return;
+        }
+        lv_anim_delete(boot_welcome_arrow_, nullptr);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, boot_welcome_arrow_);
+        lv_anim_set_values(&a, boot_welcome_arrow_base_y_, boot_welcome_arrow_base_y_ - 8);
+        lv_anim_set_time(&a, 700);
+        lv_anim_set_playback_time(&a, 700);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+        lv_anim_set_exec_cb(&a, [](void* var, int32_t val) {
+            lv_obj_set_y(static_cast<lv_obj_t*>(var), val);
+        });
+        lv_anim_start(&a);
+    }
+
+    void KeepBootWelcomeOnTop() {
+        if (boot_welcome_overlay_ && lv_obj_is_valid(boot_welcome_overlay_)) {
+            lv_obj_move_foreground(boot_welcome_overlay_);
+            if (boot_welcome_content_ && lv_obj_is_valid(boot_welcome_content_)) {
+                lv_obj_set_style_opa(boot_welcome_content_, LV_OPA_COVER, 0);
+            }
+            if (!boot_welcome_dismissing_) {
+                StartBootWelcomeArrowAnim();
+            }
+        }
+    }
+
+    void DismissBootWelcomeOverlay() {
+        if (!boot_welcome_overlay_ || boot_welcome_dismissing_) {
+            return;
+        }
+        boot_welcome_dismissing_ = true;
+        if (boot_welcome_arrow_) {
+            lv_anim_delete(boot_welcome_arrow_, nullptr);
+        }
+        lv_anim_delete(boot_welcome_overlay_, nullptr);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, boot_welcome_overlay_);
+        lv_anim_set_values(&a, boot_welcome_cur_y_, -boot_welcome_height_);
+        lv_anim_set_time(&a, 260);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+        lv_anim_set_user_data(&a, this);
+        lv_anim_set_exec_cb(&a, [](void* var, int32_t val) {
+            lv_obj_set_y(static_cast<lv_obj_t*>(var), val);
+        });
+        lv_anim_set_completed_cb(&a, [](lv_anim_t* anim) {
+            auto* self = static_cast<LCDWikiES3C28P_Board*>(anim->user_data);
+            if (!self) {
+                return;
+            }
+            lv_obj_t* ov = self->boot_welcome_overlay_;
+            self->boot_welcome_overlay_ = nullptr;
+            self->boot_welcome_content_ = nullptr;
+            self->boot_welcome_arrow_ = nullptr;
+            self->boot_welcome_dismissing_ = false;
+            if (ov && lv_obj_is_valid(ov)) {
+                lv_obj_del(ov);
+            }
+        });
+        lv_anim_start(&a);
+    }
+
+    void ShowBootWelcomeOverlay() {
+        lvgl_port_lock(0);
+        lv_display_t* disp = lv_display_get_default();
+        int cur_w = disp ? lv_display_get_horizontal_resolution(disp) : DISPLAY_WIDTH;
+        int cur_h = disp ? lv_display_get_vertical_resolution(disp) : DISPLAY_HEIGHT;
+        lv_obj_t* top = lv_layer_top();
+        if (!top) {
+            lvgl_port_unlock();
+            return;
+        }
+        if (boot_welcome_overlay_ && lv_obj_is_valid(boot_welcome_overlay_)) {
+            lv_obj_del(boot_welcome_overlay_);
+            boot_welcome_overlay_ = nullptr;
+        }
+
+        boot_welcome_height_ = (int16_t)cur_h;
+        boot_welcome_cur_y_ = 0;
+        boot_welcome_dismissing_ = false;
+
+        lv_obj_t* ov = lv_obj_create(top);
+        lv_obj_set_pos(ov, 0, 0);
+        lv_obj_set_size(ov, cur_w, cur_h);
+        lv_obj_set_style_bg_color(ov, lv_color_hex(0x0B0F17), 0);
+        lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(ov, 0, 0);
+        lv_obj_set_style_radius(ov, 0, 0);
+        lv_obj_set_style_pad_all(ov, 0, 0);
+        lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
+        boot_welcome_overlay_ = ov;
+
+        // Centered content container (plain, minimalist layout with entrance animation)
+        int content_w = cur_w - 28;
+        int content_h = (cur_h <= 250) ? 140 : 156;
+        int content_y = (cur_h - 58 - content_h) / 2;
+        if (content_y < 14) {
+            content_y = 14;
+        }
+        lv_obj_t* content = lv_obj_create(ov);
+        lv_obj_set_pos(content, 14, content_y);
+        lv_obj_set_size(content, content_w, content_h);
+        lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(content, 0, 0);
+        lv_obj_set_style_pad_all(content, 0, 0);
+        lv_obj_set_style_opa(content, LV_OPA_TRANSP, 0);
+        lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE);
+        boot_welcome_content_ = content;
+
+        // Subtle accent pill bar
+        lv_obj_t* pill = lv_obj_create(content);
+        lv_obj_set_size(pill, 40, 4);
+        lv_obj_align(pill, LV_ALIGN_TOP_MID, 0, 0);
+        lv_obj_set_style_bg_color(pill, lv_color_hex(0x38BDF8), 0);
+        lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(pill, 0, 0);
+        lv_obj_set_style_radius(pill, 2, 0);
+        lv_obj_clear_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+
+        lv_obj_t* lbl_intro = lv_label_create(content);
+        lv_label_set_text(lbl_intro, "Silahkan akses website");
+        lv_obj_set_width(lbl_intro, content_w);
+        lv_obj_set_pos(lbl_intro, 0, 18);
+        lv_obj_set_style_text_align(lbl_intro, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(lbl_intro, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(lbl_intro, lv_color_hex(0xCBD5E1), 0);
+        lv_obj_clear_flag(lbl_intro, LV_OBJ_FLAG_CLICKABLE);
+
+        lv_obj_t* lbl_url = lv_label_create(content);
+        lv_label_set_text(lbl_url, "xiaozhiscig.biz.id");
+        lv_obj_set_width(lbl_url, content_w);
+        lv_obj_set_pos(lbl_url, 0, 40);
+        lv_obj_set_style_text_align(lbl_url, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(lbl_url, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_color(lbl_url, lv_color_hex(0x38BDF8), 0);
+        lv_obj_clear_flag(lbl_url, LV_OBJ_FLAG_CLICKABLE);
+
+        lv_obj_t* lbl_desc = lv_label_create(content);
+        lv_label_set_text(lbl_desc,
+                          "untuk update firmware,\nkonfigurasi musik\ndan set asisten AI");
+        lv_obj_set_width(lbl_desc, content_w);
+        lv_obj_set_pos(lbl_desc, 0, 76);
+        lv_obj_set_style_text_align(lbl_desc, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(lbl_desc, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(lbl_desc, lv_color_hex(0xE2E8F0), 0);
+        lv_obj_set_style_text_line_space(lbl_desc, 4, 0);
+        lv_label_set_long_mode(lbl_desc, LV_LABEL_LONG_WRAP);
+        lv_obj_clear_flag(lbl_desc, LV_OBJ_FLAG_CLICKABLE);
+
+        // Bottom swipe-up hint
+        boot_welcome_arrow_base_y_ = (int16_t)(cur_h - 46);
+        lv_obj_t* arrow = lv_label_create(ov);
+        lv_label_set_text(arrow, LV_SYMBOL_UP);
+        lv_obj_set_width(arrow, cur_w);
+        lv_obj_set_pos(arrow, 0, boot_welcome_arrow_base_y_);
+        lv_obj_set_style_text_align(arrow, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(arrow, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_color(arrow, lv_color_hex(0x38BDF8), 0);
+        lv_obj_clear_flag(arrow, LV_OBJ_FLAG_CLICKABLE);
+        boot_welcome_arrow_ = arrow;
+
+        lv_obj_t* hint = lv_label_create(ov);
+        lv_label_set_text(hint, "Slide / swipe ke atas untuk membuka");
+        lv_obj_set_width(hint, cur_w - 16);
+        lv_obj_set_pos(hint, 8, cur_h - 28);
+        lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(hint, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(hint, lv_color_hex(0x94A3B8), 0);
+        lv_obj_clear_flag(hint, LV_OBJ_FLAG_CLICKABLE);
+
+        lv_obj_t* bar = lv_obj_create(ov);
+        lv_obj_set_size(bar, 64, 4);
+        lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, -6);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0x475569), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(bar, 0, 0);
+        lv_obj_set_style_radius(bar, 2, 0);
+        lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+
+        // Drag/swipe-up gesture handler
+        lv_obj_add_event_cb(
+            ov,
+            [](lv_event_t* e) {
+                auto* self = static_cast<LCDWikiES3C28P_Board*>(lv_event_get_user_data(e));
+                if (!self || !self->boot_welcome_overlay_ || self->boot_welcome_dismissing_) {
+                    return;
+                }
+                lv_event_code_t code = lv_event_get_code(e);
+                lv_indev_t* indev = lv_indev_active();
+                lv_point_t pt{};
+                if (indev) {
+                    lv_indev_get_point(indev, &pt);
+                }
+                if (code == LV_EVENT_PRESSED) {
+                    lv_anim_delete(self->boot_welcome_overlay_, nullptr);
+                    self->boot_welcome_drag_start_y_ = (int16_t)pt.y;
+                } else if (code == LV_EVENT_PRESSING) {
+                    int dy = (int)pt.y - (int)self->boot_welcome_drag_start_y_;
+                    if (dy > 0) {
+                        dy = 0;
+                    }
+                    self->boot_welcome_cur_y_ = (int16_t)dy;
+                    lv_obj_set_y(self->boot_welcome_overlay_, dy);
+                } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                    if (self->boot_welcome_cur_y_ <= -40) {
+                        self->DismissBootWelcomeOverlay();
+                    } else {
+                        lv_anim_t a;
+                        lv_anim_init(&a);
+                        lv_anim_set_var(&a, self->boot_welcome_overlay_);
+                        lv_anim_set_values(&a, self->boot_welcome_cur_y_, 0);
+                        lv_anim_set_time(&a, 200);
+                        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+                        lv_anim_set_exec_cb(&a, [](void* var, int32_t val) {
+                            lv_obj_set_y(static_cast<lv_obj_t*>(var), val);
+                        });
+                        lv_anim_start(&a);
+                        self->boot_welcome_cur_y_ = 0;
+                    }
+                }
+            },
+            LV_EVENT_ALL, this);
+
+        // Entrance fade-in & slight slide-up animation
+        lv_anim_t fade;
+        lv_anim_init(&fade);
+        lv_anim_set_var(&fade, content);
+        lv_anim_set_values(&fade, 0, 255);
+        lv_anim_set_time(&fade, 480);
+        lv_anim_set_path_cb(&fade, lv_anim_path_ease_out);
+        lv_anim_set_exec_cb(&fade, [](void* var, int32_t val) {
+            lv_obj_set_style_opa(static_cast<lv_obj_t*>(var), (lv_opa_t)val, 0);
+        });
+        lv_anim_start(&fade);
+
+        lv_anim_t slide;
+        lv_anim_init(&slide);
+        lv_anim_set_var(&slide, content);
+        lv_anim_set_values(&slide, content_y + 18, content_y);
+        lv_anim_set_time(&slide, 480);
+        lv_anim_set_path_cb(&slide, lv_anim_path_ease_out);
+        lv_anim_set_exec_cb(&slide, [](void* var, int32_t val) {
+            lv_obj_set_y(static_cast<lv_obj_t*>(var), val);
+        });
+        lv_anim_start(&slide);
+
+        StartBootWelcomeArrowAnim();
+        lvgl_port_unlock();
     }
 
     void InitializeTemperatureSensor() {
@@ -2678,6 +3012,7 @@ private:
                 } else {
                     ESP_LOGI(TAG,
                              "Suppressing notification banner during active Google Maps screen");
+                    nova_display_->MaybeSpeakPayment(notif.app, notif.title, notif.message);
                 }
             }
             if (chronchi_display_) {
@@ -3235,6 +3570,7 @@ private:
                 }
             });
         }
+        KeepBootWelcomeOnTop();
         lvgl_port_unlock();
 
         InitializeButtons();
@@ -3342,6 +3678,7 @@ private:
         } else {
             chronchi_display_->showHome();
         }
+        KeepBootWelcomeOnTop();
         lvgl_port_unlock();
 
         // Update initial battery status immediately
@@ -3505,6 +3842,7 @@ private:
         // Switching between XiaoZhi (Mode 0) and Nova/Chronchi (Mode 1/2):
         // Clean hardware reboot guarantees 100% dedicated audio codec & network resources.
         ESP_LOGI(TAG, "Rebooting into %s...", name);
+        s_skip_boot_welcome_magic = kSkipBootWelcomeMagic;
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_restart();
     }
@@ -3589,6 +3927,10 @@ private:
 
             if (was_pressed) {
                 was_pressed = false;
+                if (self->boot_welcome_overlay_ != nullptr) {
+                    // Let the boot welcome overlay handle its own swipe-to-unlock gesture.
+                    return;
+                }
                 uint32_t duration = now - press_start;
                 int dx = std::abs((int)last_scr_x - (int)start_scr_x);
                 int dy = std::abs((int)last_scr_y - (int)start_scr_y);
@@ -4162,6 +4504,12 @@ public:
         InitializeTemperatureSensor();
         InitializeButtons();
         InitializeTools();
+        bool skip_boot_welcome = (esp_reset_reason() == ESP_RST_SW &&
+                                  s_skip_boot_welcome_magic == kSkipBootWelcomeMagic);
+        s_skip_boot_welcome_magic = 0;
+        if (!skip_boot_welcome) {
+            ShowBootWelcomeOverlay();
+        }
         GetBacklight()->RestoreBrightness();
     }
 

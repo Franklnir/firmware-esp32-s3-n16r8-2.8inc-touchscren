@@ -38,6 +38,7 @@ public:
     virtual ~Es8311AudioCodec();
 
     virtual void SetOutputVolume(int volume) override;
+    virtual void SetOutputVolumeTransient(int volume) override;
     virtual void EnableInput(bool enable) override;
     virtual void EnableOutput(bool enable) override;
 };

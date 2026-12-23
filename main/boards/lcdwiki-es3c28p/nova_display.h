@@ -365,6 +365,7 @@ public:
     lv_color_t GetAppIconColor(int index, IconKind kind);
 
     void ShowNotificationBanner(const std::string& app, const std::string& title, const std::string& message);
+    void MaybeSpeakPayment(const std::string& app, const std::string& title, const std::string& message);
     void DismissNotificationBanner();
     void ShowBleStatusOverlay(bool paused);
     void DismissBleStatusOverlay();

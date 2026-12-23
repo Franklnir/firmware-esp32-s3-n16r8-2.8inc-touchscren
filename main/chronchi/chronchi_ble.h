@@ -236,6 +236,7 @@ private:
 
     // Chronchi (ESPBridge V1) Protocol
     void _processEspBridgePacket(uint8_t type, const char* json, uint8_t sequence);
+    bool _recordNotificationIfUnique(const ChronchiNotification& notif);
     void _handleNotification(const char* json);
     void _handleNavigation(const char* json);
     void _handleTimeSync(const char* json);
@@ -293,6 +294,8 @@ private:
     // Data models
     static constexpr size_t MAX_NOTIFICATIONS = 10;
     std::vector<ChronchiNotification> _notifications;
+    std::string _lastNotifKey;
+    int64_t _lastNotifTimeUs = 0;
     ChronchiNavigation _navigation;
     ChronchiWeather _weather;
     ChronchiLocation _location;

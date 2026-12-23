@@ -602,8 +602,10 @@ void ChronchiBle::_sendInfo() {
 }
 
 void ChronchiBle::_sendBattery() {
-    uint8_t c = _isCharging ? 0x01 : 0x00;
-    uint8_t batCmd[] = {0xAB, 0x00, 0x05, 0xFF, 0x91, 0x80, c, _batteryLevel};
+    // Always report charging=0x00 to the Chronos app so it keeps forwarding
+    // WhatsApp/payment notifications even while the ESP32 is plugged in or charging.
+    // Local ESP32 UI and LEDs still use the real charging state.
+    uint8_t batCmd[] = {0xAB, 0x00, 0x05, 0xFF, 0x91, 0x80, 0x00, _batteryLevel};
     sendCommand(batCmd, sizeof(batCmd));
 }
 
@@ -799,6 +801,27 @@ void ChronchiBle::_processEspBridgePacket(uint8_t type, const char* json, uint8_
     _sendEspBridgePacket(PKT_ACK, ackBuf, sequence);
 }
 
+bool ChronchiBle::_recordNotificationIfUnique(const ChronchiNotification& notif) {
+    const std::string key = notif.app + "\x1f" + notif.title + "\x1f" + notif.message;
+    const int64_t now_us = esp_timer_get_time();
+    constexpr int64_t kDedupWindowUs = 2500000LL;  // 2.5s window across Chronos/ESPBridge
+
+    std::lock_guard<std::mutex> lock(_dataMutex);
+    if (!key.empty() && key == _lastNotifKey && _lastNotifTimeUs > 0 &&
+        (now_us - _lastNotifTimeUs) < kDedupWindowUs) {
+        ESP_LOGI(TAG, "Skipping duplicate notification: [%s] %s",
+                 notif.app.c_str(), notif.title.c_str());
+        return false;
+    }
+    _lastNotifKey = key;
+    _lastNotifTimeUs = now_us;
+    if (_notifications.size() >= MAX_NOTIFICATIONS) {
+        _notifications.erase(_notifications.begin());
+    }
+    _notifications.push_back(notif);
+    return true;
+}
+
 void ChronchiBle::_handleNotification(const char* json) {
     cJSON* root = cJSON_Parse(json);
     if (!root) return;
@@ -821,15 +844,9 @@ void ChronchiBle::_handleNotification(const char* json) {
         notif.time = buf;
     }
 
-    {
-        std::lock_guard<std::mutex> lock(_dataMutex);
-        if (_notifications.size() >= MAX_NOTIFICATIONS) {
-            _notifications.erase(_notifications.begin());
-        }
-        _notifications.push_back(notif);
+    if (_recordNotificationIfUnique(notif) && _notifCb) {
+        _notifCb(notif);
     }
-
-    if (_notifCb) _notifCb(notif);
     cJSON_Delete(root);
 }
 
@@ -1056,8 +1073,8 @@ void ChronchiBle::_processChronosPacket(const uint8_t* data, uint16_t len) {
                     if (_ringerCb) _ringerCb(msg, false);
                 } else if (state == 0x03) {
                     ESP_LOGI(TAG, "Chronos notification dismissed on phone");
-                } else {
-                    // All other states (0x01 = ACTION_NEW, 0x02 = ACTION_UPDATE, 0x00, etc.) are NOTIFICATIONS!
+                } else if (state == 0x02) {
+                    // Match official fbiego/chronos-esp32 (ChronosESP32.cpp): only state 0x02 dispatches notifications.
                     ChronchiNotification notif;
                     notif.icon = icon;
                     notif.app = _appName(icon);
@@ -1073,15 +1090,12 @@ void ChronchiBle::_processChronosPacket(const uint8_t* data, uint16_t len) {
                     ESP_LOGI(TAG, "Dispatching Chronos Notification: [%s] %s: %s",
                              notif.app.c_str(), notif.title.c_str(), notif.message.c_str());
 
-                    {
-                        std::lock_guard<std::mutex> lock(_dataMutex);
-                        if (_notifications.size() >= MAX_NOTIFICATIONS) {
-                            _notifications.erase(_notifications.begin());
-                        }
-                        _notifications.push_back(notif);
+                    if (_recordNotificationIfUnique(notif) && _notifCb) {
+                        _notifCb(notif);
                     }
-
-                    if (_notifCb) _notifCb(notif);
+                } else {
+                    ESP_LOGI(TAG, "Ignoring Chronos 0x72 state=0x%02X (official repo only handles 0x02)",
+                             state);
                 }
                 break;
             }
@@ -1890,12 +1904,7 @@ void ChronchiBle::_onGattsEvent(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_
             _advertising = false;
             _conn_id = param->connect.conn_id;
             memcpy(_remote_bda, param->connect.remote_bda, sizeof(esp_bd_addr_t));
-            ESP_LOGI(TAG, "Phone connected, conn_id=%d. Scheduling auto-handshake...", _conn_id);
-
-            // On reconnect, phones often use cached CCCD and don't write CCCD again.
-            // Mark as subscribed and schedule automatic handshake immediately for instant pairing/sync!
-            _chronos_subscribed = true;
-            _handshake_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
+            ESP_LOGI(TAG, "Phone connected, conn_id=%d. Waiting for CCCD subscribe to start handshake...", _conn_id);
 
             // Fast connection interval for instant notifications and responsive smartwatch feel
             esp_ble_conn_update_params_t conn_params = {};
@@ -1953,8 +1962,8 @@ void ChronchiBle::_onGattsEvent(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_
                     uint16_t cccd = (param->write.value[1] << 8) | param->write.value[0];
                     if (cccd != 0) {
                         _chronos_subscribed = true;
-                        ESP_LOGI(TAG, "Chronos app subscribed to NUS TX (cccd=0x%04X). Scheduling handshake in 1.5s...", cccd);
-                        _handshake_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1500);
+                        ESP_LOGI(TAG, "Chronos app subscribed to NUS TX (cccd=0x%04X). Scheduling handshake in 3.0s...", cccd);
+                        _handshake_tick = xTaskGetTickCount() + pdMS_TO_TICKS(3000);
 
                         // Negotiate fast connection interval for instant notifications and responsive smartwatch feel
                         esp_ble_conn_update_params_t conn_params = {};
